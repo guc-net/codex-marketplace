@@ -28,24 +28,20 @@ Gdy stały skrypt startowy już jest, używaj jego ścieżki dokładnie w takiej
   osobie, gdzie kliknąć, i czekasz, aż to zrobi.
 - Nie przechodzisz po cichu na inne narzędzie do składania grafiki, gdy coś nie działa.
 
-## Krok 1. Sprawdź, co już działa
+## Krok 1. Sprawdź konfigurację
 
-Uruchom `DESIGNER doctor`. Niczego nie zmienia i zawsze kończy się bez błędu. Każda linia zaczyna się
+Uruchom `DESIGNER doctor`. Niczego nie zmienia i nie otwiera przeglądarki. Każda linia zaczyna się
 od `OK:` (jest dobrze), `TODO:` (do zrobienia; po „Następny krok:” stoi, co zrobić) albo
 `INFO:` (do wiadomości). Opowiedz wynik krótko, po jednym zdaniu na rzecz: Python, przeglądarka,
 biblioteka zleceń, stały skrypt startowy, reguły. Pomiń szczegóły techniczne (np. wynik
-`execpolicy`). Gdy nie ma żadnego `TODO:`, powiedz „Wszystko skonfigurowane” i zakończ.
+`execpolicy`). Gdy nie ma żadnego `TODO:`, powiedz że konfiguracja jest kompletna. `ready` wymaga udanego pomiaru i zapisu PNG.
 
 ## Krok 2. Dlaczego przeglądarka potrzebuje wyjątku (macOS w Codexie)
 
 Ten krok tylko wtedy, gdy `doctor` pokazuje `TODO:` przy stałym skrypcie albo regułach, albo
-`CODEX_SANDBOX=seatbelt`. Wyjaśnij własnymi słowami, w trzech zdaniach:
-
-- Plugin składa grafikę w przeglądarce Chrome.
-- Codex uruchamia polecenia w zamkniętej piaskownicy, a w niej macOS nie pozwala Chrome połączyć
-  się z usługami systemu (okna, uruchamianie programów), więc Chrome się wywraca — sprawdziliśmy to
-  11.11.2026 i żadne ustawienie przeglądarki tego nie naprawia.
-- Dlatego Chrome musi działać poza piaskownicą; pytanie tylko, jak to zezwolić.
+`CODEX_SANDBOX=seatbelt`. Wyjaśnij, że Chrome składa grafikę, a w znanej piaskownicy Seatbelt wtyczka wstrzymuje
+jego uruchomienie. Reguły określają dostęp do ścieżki eksportu. Jej działanie potwierdza
+dopiero pomiar i udany zapis grafiki.
 
 Przedstaw **trzy możliwości** i zarekomenduj pierwszą:
 
@@ -105,11 +101,12 @@ Zapytaj, którą wybiera. Bez odpowiedzi nie zakładaj, że wybrała pierwszą.
 
 ## Krok 3b. Wybór 2 albo 3
 
-- **Wybór 2:** powiedz, gdzie kliknąć (selektor trybu pod polem wiadomości), i że po zmianie
-  warto zacząć nową rozmowę. Sprawdź `DESIGNER doctor`: przy działającym trybie próbny start
-  przeglądarki ma być `OK:`. Niczego nie zapisujesz.
-- **Wybór 3:** niczego nie zapisuj. Powiedz, że okno zgody będzie się pojawiać przy `render`,
-  `check` i `env`, i że w każdej chwili można napisać „Skonfiguruj graphic-designer”, żeby to zmienić.
+- **Wybór 2:** wyjaśnij, gdzie zmienić ustawienie. Po zmianie sprawdź konfigurację przez
+  `DESIGNER doctor`.
+- **Wybór 3:** wyjaśnij, że okno zgody może się pojawić przy `render`, `check` lub
+  `env --test-renderer`. Przy odmowie zostają szkice i odczyt zlecenia.
+- Na wyraźną prośbę o próbę uruchom `DESIGNER env --test-renderer` w tym samym trybie,
+  co planowany eksport. Przy awarii pokaż komunikat i następny krok.
 
 ## Krok 4. Pozostałe ustawienia (w tej samej rozmowie)
 
@@ -119,8 +116,7 @@ Zapytaj, którą wybiera. Bez odpowiedzi nie zakładaj, że wybrała pierwszą.
 - **Model.** Zalecany jest `gpt-6.1-sol` na poziomie Medium. W aplikacji wybierasz go pod polem
   wiadomości, w wierszu poleceń poleceniem `/model`. To osoba ustawia sama.
 - **Sprawdzanie aktualizacji (opcjonalnie).** `DESIGNER update-check` potrzebuje sieci. Po
-  konfiguracji z regułami z kroku 3a działa poza piaskownicą, więc sieć ma. Bez reguł plugin raz
-  poprosi o zgodę na sieć. Osoba może to też pominąć.
+  konfiguracji z regułami z kroku 3a działa poza piaskownicą, więc sieć ma. Uruchom je osobno, gdy osoba o to poprosi.
 - Jeśli `doctor` zgłosił `OPENAI_API_KEY`, powiedz jednym zdaniem, że obrazy będą wtedy liczone
   według cennika API, a nie z abonamentu.
 

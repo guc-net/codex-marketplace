@@ -77,22 +77,15 @@ class SkillsCase(unittest.TestCase):
         for phrase in ("update-check", "env", "Graphics-work", "OPENAI_API_KEY"):
             self.assertIn(phrase, entry)
 
-    def test_sandbox_handling_in_entry_skill(self):
+    def test_startup_defers_renderer_and_updates(self):
         entry = (SKILLS / "graphic-designer" / "SKILL.md").read_text(encoding="utf-8")
-        for phrase in ("BROWSER-TEST: FAILED", "SANDBOX?:", "poza piaskownicą", "jednorazową zgodę",
-                       "ImageMagick", "Zakaz", "nie przechodź po cichu",
-                       "nie dostarczaj", "kierunki i szkice"):
-            self.assertIn(phrase, entry)
-        for cmd in ("`render`", "`check`", "`env`", "`update-check`"):
-            self.assertIn(cmd, entry)
-
-    def test_network_permission_is_explicit_step(self):
-        entry = (SKILLS / "graphic-designer" / "SKILL.md").read_text(encoding="utf-8")
-        block = entry[entry.index("`NIE SPRAWDZONO`"):entry.index("**Środowisko**")]
-        self.assertIn("nie pomijaj tego po cichu", block)
-        for n in ("1.", "2.", "3."):
-            self.assertIn(n, block)
-        self.assertIn("zgodę", block)
+        startup = entry[entry.index("## Na początku rozmowy"):entry.index("## Diagnostyka i aktualizacje")]
+        self.assertIn("`DESIGNER doctor`", startup)
+        self.assertIn("`DESIGNER status`", startup)
+        for cmd in ("update-check", "--test-renderer", "`render`", "setup-rules"):
+            self.assertNotIn(cmd, startup)
+        self.assertIn("`DESIGNER env --test-renderer`", entry)
+        self.assertIn("`DESIGNER update-check`", entry)
 
     def test_library_not_changed_without_asking(self):
         entry = (SKILLS / "graphic-designer" / "SKILL.md").read_text(encoding="utf-8")
@@ -125,7 +118,7 @@ class SkillsCase(unittest.TestCase):
         self.assertIn("zamrożony przez `freeze`", job)
         self.assertIn("nie kopiuj go do `layers/` ręcznie", job)
         self.assertIn("bez `check` z wynikiem `OK`", job)
-        self.assertIn("nie składaj grafiki innym", job)
+        self.assertIn("Diagnostyka i aktualizacje na żądanie", job)
         self.assertIn("do sprawdzenia przez człowieka", job)
 
     def test_layperson_trigger_words_open_the_two_main_descriptions(self):
@@ -173,8 +166,8 @@ class SkillsCase(unittest.TestCase):
 
     def test_failed_browser_test_without_sandbox_marker_is_neutral(self):
         entry = " ".join((SKILLS / "graphic-designer" / "SKILL.md").read_text(encoding="utf-8").split())
-        self.assertIn("nie twierdź, że to piaskownica", entry)
-        self.assertIn("nieznanej przyczyny", entry)
+        self.assertIn("Brak `CODEX_SANDBOX` oznacza nieznany kontekst", entry)
+        self.assertIn("Przekaż rodzaj błędu i jeden dostępny następny krok", entry)
 
     def test_choose_in_design_job_order(self):
         job = (SKILLS / "design-job" / "SKILL.md").read_text(encoding="utf-8")
@@ -196,22 +189,16 @@ class SkillsCase(unittest.TestCase):
         self.assertIn("Przy odmowie zgody nie ma pliku ostatecznego", job)
         self.assertIn("Po pokazie złożonej grafiki wypisz listę", job)
 
-    def test_seatbelt_skip_handling_in_entry_skill(self):
+    def test_approval_denial_does_not_trigger_another_request(self):
         entry = " ".join((SKILLS / "graphic-designer" / "SKILL.md").read_text(encoding="utf-8").split())
-        for phrase in ("BROWSER-TEST: SKIPPED", "zapamiętać tę decyzję", "CVDisplayLink", "allocator",
-                       "quit unexpectedly", "Ignore", "wbudowanej przeglądarki aplikacji", "file://"):
-            self.assertIn(phrase, entry)
+        self.assertIn("środowisko odrzuci zgodę, nie ponawiaj prośby", entry)
+        self.assertIn("Kontynuuj kierunki i szkice", entry)
 
-    def test_skill_explains_forcing_the_browser(self):
-        entry = " ".join((PLUGIN / "skills" / "graphic-designer" / "SKILL.md").read_text(encoding="utf-8").split())
-        self.assertIn("GD_BROWSER_TRY=1 python3", entry)
-
-    def test_seatbelt_docs_and_changelog(self):
-        docs = " ".join((PLUGIN.parent.parent / "docs" / "graphic-designer.md").read_text(encoding="utf-8").split())
-        for phrase in ("quit unexpectedly", "Ignore", "Po zgodzie Chrome działa", "11.11.2026", "file://"):
+    def test_renderer_diagnostics_documented(self):
+        docs = (PLUGIN.parent.parent / "docs" / "graphic-designer.md").read_text(encoding="utf-8")
+        for phrase in ("`untested`", "`ready`", "`unavailable`", "`failed`",
+                       "`env --test-renderer`", "file://"):
             self.assertIn(phrase, docs)
-        log = (PLUGIN / "CHANGELOG.md").read_text(encoding="utf-8")
-        self.assertIn("plugin nie uruchamia przeglądarki", log)
 
     def test_setup_description_has_trigger_words(self):
         desc = frontmatter(SKILLS / "setup" / "SKILL.md")["description"]
@@ -274,20 +261,8 @@ class SkillsCase(unittest.TestCase):
         for phrase in ("Stały skrypt startowy", "Polecenie do uruchamiania", "pełnej postaci",
                        "<CODEX_HOME albo ~/.codex>/graphic-designer/designer.py",
                        "przed `python3` nie wolno nic dopisywać", "`~` ani `$HOME`",
-                       "ścieżki z folderu pluginu", "GD_BROWSER_TRY=1 python3"):
+                       "ścieżki z folderu pluginu"):
             self.assertIn(phrase, entry)
-
-    def test_entry_skill_offers_setup_once_before_work(self):
-        entry = " ".join((SKILLS / "graphic-designer" / "SKILL.md").read_text(encoding="utf-8").split())
-        phrase = "Skonfigurować to raz, żeby Codex nie pytał o zgodę przy każdym składaniu grafiki?"
-        self.assertIn(phrase, entry)
-        self.assertIn("raz, przed rozpoczęciem pracy", entry)
-        self.assertIn("nie pytaj drugi raz w tej rozmowie", entry)
-        self.assertIn("Skonfiguruj graphic-designer", entry)
-        self.assertIn("procedura **setup**", entry)
-        # konfiguracja jest przed krokami startowymi, a odmowa nie blokuje pracy
-        self.assertLess(entry.index(phrase), entry.index("1. **Aktualizacja**"))
-        self.assertIn("pracuj dalej", entry[entry.index(phrase):entry.index("1. **Aktualizacja**")])
 
     def test_reference_path_rule_still_holds(self):
         entry = (SKILLS / "graphic-designer" / "SKILL.md").read_text(encoding="utf-8")
@@ -309,7 +284,7 @@ class SkillsCase(unittest.TestCase):
                        "# <<< graphic-designer <<<", "poza piaskownicą i bez pytania o zgodę",
                        "setup-rules --remove", "default.rules", "CODEX_HOME", "GD_HOME",
                        "Codex czyta reguły tylko przy starcie", "Approve for me", "Full access",
-                       "usługi okien", "11.11.2026", "nie zawiera numeru wersji",
+                       "usługą okien", "11.11.2026", "nie zawiera numeru wersji",
                        # nowe miejsce pliku, kopia zapasowa, uczciwie o regule (przegląd 0.2.0)
                        "~/.codex/graphic-designer/designer.py", "default.rules.graphic-designer.bak",
                        "Reguła dopasowuje tylko początek polecenia", "dowolny plik graficzny z dysku",

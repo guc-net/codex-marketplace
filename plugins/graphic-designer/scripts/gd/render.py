@@ -267,6 +267,26 @@ def report(composition: Path, brand: Optional[Brand], fmt: dict) -> dict:
         shutil.rmtree(built.parent, ignore_errors=True)
 
 
+def probe_renderer() -> None:
+    """Zmierz znany element i sprawdź zapis PNG w tej samej ścieżce co eksport."""
+    with tempfile.TemporaryDirectory(prefix="gd-probe-") as folder:
+        root = Path(folder)
+        composition = root / "probe.html"
+        composition.write_text(
+            '<!doctype html><html><body><div id="probe" data-gd="text" '
+            'style="width:40px;height:20px">Test</div></body></html>', encoding="utf-8")
+        w, h = 640, 480
+        built = build_html(composition, None, {"width": w, "height": h})
+        try:
+            measurements = _read_report(browser.dump_dom(built, w, h, retry=True))
+            if not any(el.get("id") == "probe" and el.get("box") == [0, 0, 40, 20]
+                       for el in measurements.get("elements", [])):
+                raise GdError("kompozycja testowa zwróciła nieoczekiwany pomiar")
+            browser.screenshot(built, root / "probe.png", w, h, retry=True)
+        finally:
+            shutil.rmtree(built.parent, ignore_errors=True)
+
+
 def _verify(rep: dict, fmt_id: str, composition: Path) -> None:
     problems = []
     for fam in rep.get("fonts_used", []):
@@ -305,6 +325,7 @@ def render_job(job_dir: Path, only: Optional[str] = None, preview: bool = False)
         raise GdError("brak pliku kompozycji: " + ", ".join(missing)
                       + ". Napisz kompozycję (wzór: templates/composition-starter.html).")
     brand = _brand_of(job)
+    identity = browser.renderer_identity() if ids else None
     # najpierw pomiary wszystkich formatów, żeby błąd nie zostawił połowy wyników
     for i in ids:
         _verify(report(job / "composition" / f"{i}.html", brand, known[i]), i,
@@ -337,4 +358,6 @@ def render_job(job_dir: Path, only: Optional[str] = None, preview: bool = False)
                 produced.append(out)
             finally:
                 shutil.rmtree(built.parent, ignore_errors=True)
+    if identity is not None:
+        browser.record_ready(identity)
     return produced

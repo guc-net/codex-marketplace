@@ -247,17 +247,18 @@ def cmd_adopt(args) -> int:
 
 def cmd_env(args) -> int:
     import os
-    from gd import browser
-    try:
-        info(f"BROWSER: {browser.find()}")
-        info(browser.smoke_test())
-    except GdError as e:
-        info("NO BROWSER")
-        info(str(e).replace("NO BROWSER: ", "", 1))
+    from gd import browser, onboard
+    if not args.test_renderer:
+        for line in onboard.browser_lines():
+            info(line)
     info("PYTHON: " + ".".join(str(n) for n in sys.version_info[:3]))
     if os.environ.get("OPENAI_API_KEY"):
         info("WARNING: OPENAI_API_KEY jest ustawiony, więc obrazy będą liczone według cennika API, "
              "a nie z abonamentu.")
+    if args.test_renderer:
+        from gd import render
+        browser.test_renderer(render.probe_renderer)
+        info("RENDERER: ready — pomiar kompozycji i zapis PNG potwierdzone.")
     return 0
 
 
@@ -429,6 +430,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--title")
     s.set_defaults(func=cmd_adopt)
     s = sub.add_parser("env", help="sprawdź przeglądarkę, Pythona i zmienne środowiska")
+    s.add_argument("--test-renderer", action="store_true",
+                   help="uruchom pomiar i zapis testowego PNG, także po zapamiętanej awarii")
     s.set_defaults(func=cmd_env)
     s = sub.add_parser("update-check", help="sprawdź, czy jest nowsza wersja pluginu (raz dziennie)")
     s.add_argument("--force", action="store_true", help="pomiń wynik z dzisiejszego sprawdzenia")

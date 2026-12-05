@@ -7,8 +7,9 @@ Codexa dopasowują dokładną ścieżkę. Dlatego reguły wskazują ten plik, a 
 wersję pluginu i uruchamia jej `scripts/designer.py` z tymi samymi argumentami.
 
 Uruchamia tylko pluginy z `<CODEX_HOME>/plugins/cache/guc-net/graphic-designer/<X.Y.Z>/`, w których
-jest `scripts/designer.py` i `plugin.json` z nazwą „graphic-designer”. Zmienna CODEX_HOME (domyślnie
-~/.codex) to jedyny przełącznik. Plik jest nadpisywany przez `setup-launcher`; nie edytuj go ręcznie.
+jest `scripts/designer.py` i `plugin.json` z nazwą „graphic-designer”. Zmienna CODEX_HOME wskazuje
+folder instalacji (domyślnie ~/.codex). Plik jest nadpisywany przez `setup-launcher`;
+nie edytuj go ręcznie.
 """
 from __future__ import annotations
 
@@ -69,6 +70,7 @@ def main() -> int:
                     pass
         print(f"PROBLEM: {e}", file=sys.stderr)
         return 1
+    os.environ["GD_LAUNCHER_PATH"] = str(Path(__file__).resolve())
     sys.argv[0] = str(script)
     runpy.run_path(str(script), run_name="__main__")
     return 0

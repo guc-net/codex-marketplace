@@ -7,7 +7,7 @@ wersje przychodzą z tego samego miejsca.
 | Plugin | Co robi | Wersja |
 |---|---|---|
 | [komiks](plugins/komiks/) | Pracownia komiksu ze stałymi postaciami: biblia stylu i postaci z zatwierdzanymi zmianami, odcinki z wersjami plansz, strona HTML | 0.3.0 |
-| [graphic-designer](plugins/graphic-designer/) | Projektant grafik zgodnych z marką: biblia marki, plakaty i posty składane z warstw, sprawdzanie kontrastu, znaków i stref bezpiecznych, zapis każdej wersji | 0.2.1 |
+| [graphic-designer](plugins/graphic-designer/) | Projektant grafik zgodnych z marką: biblia marki, plakaty i posty składane z warstw, sprawdzanie kontrastu, znaków i stref bezpiecznych, zapis każdej wersji | 0.2.2 |
 
 ## Instalacja
 
@@ -23,7 +23,7 @@ Potem uruchom ponownie aplikację ChatGPT i zacznij nową rozmowę w Codexie.
 
 ## Aktualizacja
 
-Plugin sam mówi na początku rozmowy, że jest nowa wersja, i pyta, czy zaktualizować.
+Sprawdzanie aktualizacji graphic-designer jest osobną czynnością. Plugin komiks informuje o nowej wersji na początku rozmowy.
 Ręcznie:
 
 ```

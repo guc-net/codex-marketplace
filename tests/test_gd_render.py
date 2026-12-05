@@ -7,10 +7,13 @@ import json
 import os
 import re
 import shutil
+import struct
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 PLUGIN = REPO / "plugins" / "graphic-designer"
@@ -335,187 +338,133 @@ Mieszkańcy dzielnicy, Instagram, post 4:5.
 """
 
 
-def fake_browser(tmp, body):
-    """Mały skrypt udający przeglądarkę (tylko systemy z powłoką sh)."""
-    path = Path(tmp) / "fake-browser.sh"
-    path.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
-    path.chmod(0o755)
-    return path
-
-
-@unittest.skipIf(os.name == "nt", "atrapa przeglądarki to skrypt sh")
-class SandboxCrash(EnvVars):
-    """Awaria przeglądarki w piaskownicy Codexa ma dać jasny trop SANDBOX?."""
+class RendererDiagnostics(EnvVars):
+    """Regresja działa z atrapą procesu na macOS i Windows, bez powłoki sh."""
 
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.tmp = Path(self._tmp.name)
-        self.html = self.tmp / "x.html"
-        self.html.write_text("<html><body>x</body></html>", encoding="utf-8")
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name)
+        self.exe = self.root / "Atrapa Chrome.exe"
+        self.exe.write_bytes(b"revision 1")
+        self.setenv("GD_BROWSER", str(self.exe))
+        self.setenv("GD_HOME", str(self.root / "ustawienia"))
+        self.setenv("CODEX_HOME", str(self.root / "codex"))
         self.setenv("CODEX_SANDBOX", None)
-
-    def crash(self, body):
-        self.setenv("GD_BROWSER", str(fake_browser(self.tmp, body)))
-        with self.assertRaises(GdError) as cm:
-            browser.dump_dom(self.html, 100, 100)
-        return str(cm.exception)
-
-    def test_exit_134_is_sandbox_hint(self):
-        msg = self.crash("exit 134")
-        self.assertTrue(msg.startswith("SANDBOX?:"), msg)
-        self.assertIn("piaskownic", msg)
-        self.assertIn("poza piaskownicą", msg)
-        self.assertIn("przeglądarka zakończyła się kodem 134", msg)
-
-    def test_signal_abort_is_sandbox_hint(self):
-        msg = self.crash("kill -ABRT $$")
-        self.assertTrue(msg.startswith("SANDBOX?:"), msg)
-        self.assertIn("kodem -6", msg)
-
-    def test_exit_139_and_133_are_sandbox_hint(self):
-        for code in (133, 139):
-            self.assertTrue(self.crash(f"exit {code}").startswith("SANDBOX?:"), code)
-
-    def test_other_crash_signals_are_sandbox_hint(self):
-        for sig in ("ILL", "TRAP", "SEGV"):
-            self.assertTrue(self.crash(f"kill -{sig} $$").startswith("SANDBOX?:"), sig)
-        for code in (132, 138):
-            self.assertTrue(self.crash(f"exit {code}").startswith("SANDBOX?:"), code)
-
-    def test_kill_and_term_are_not_sandbox_hint(self):
-        for sig in ("KILL", "TERM"):
-            msg = self.crash(f"kill -{sig} $$")
-            self.assertFalse(msg.startswith("SANDBOX?:"), (sig, msg))
-            self.assertIn("kodem -", msg)
-
-    def test_is_crash_list(self):
-        for code in (-4, -5, -6, -10, -11, 132, 133, 134, 138, 139):
-            self.assertTrue(browser.is_crash(code), code)
-        for code in (0, 1, 2, -2, -9, -15, 137, 143, 255):
-            self.assertFalse(browser.is_crash(code), code)
-
-    def test_ordinary_failure_has_no_sandbox_hint(self):
-        msg = self.crash("echo zly argument >&2; exit 1")
-        self.assertFalse(msg.startswith("SANDBOX?:"), msg)
-        self.assertIn("kodem 1", msg)
-        self.assertIn("zly argument", msg)
-
-
-@unittest.skipIf(os.name == "nt", "atrapa przeglądarki to skrypt sh")
-class EnvSmokeTest(EnvVars):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.tmp = Path(self._tmp.name)
-        self.setenv("CODEX_SANDBOX", None)
-
-    def test_env_browser_test_ok(self):
-        self.setenv("GD_BROWSER", str(fake_browser(self.tmp, "echo '<html></html>'")))
-        code, out = run("env")
-        self.assertEqual(code, 0)
-        self.assertIn("BROWSER: ", out)
-        self.assertIn("BROWSER-TEST: OK", out)
-
-    def test_env_browser_test_crash(self):
-        self.setenv("GD_BROWSER", str(fake_browser(self.tmp, "exit 134")))
-        code, out = run("env")
-        self.assertEqual(code, 0)
-        self.assertIn("BROWSER: ", out)
-        self.assertRegex(out, r"BROWSER-TEST: FAILED \(kod 134\) — SANDBOX\?:")
-
-    def test_env_browser_test_ordinary_failure(self):
-        self.setenv("GD_BROWSER", str(fake_browser(self.tmp, "exit 2")))
-        code, out = run("env")
-        self.assertEqual(code, 0)
-        self.assertRegex(out, r"BROWSER-TEST: FAILED \(kod 2\)")
-        self.assertNotIn("SANDBOX?", out)
-
-    def test_env_smoke_test_survives_oserror(self):
-        from unittest import mock
-        self.setenv("GD_BROWSER", str(fake_browser(self.tmp, "echo '<html></html>'")))
-        with mock.patch.object(browser.tempfile, "mkdtemp", side_effect=OSError("brak TMPDIR")):
-            code, out = run("env")
-        self.assertEqual(code, 0)
-        self.assertIn("BROWSER-TEST: FAILED", out)
-        self.assertIn("brak TMPDIR", out)
-        self.assertRegex(out, r"PYTHON: \d+")
-
-    def test_env_no_browser_no_smoke_test(self):
-        self.setenv("GD_BROWSER", "/nie/ma/przegladarki")
-        code, out = run("env")
-        self.assertEqual(code, 0)
-        self.assertIn("NO BROWSER", out)
-        self.assertNotIn("BROWSER-TEST", out)
-
-
-@unittest.skipIf(os.name == "nt", "atrapa przeglądarki to skrypt sh")
-class CodexSeatbelt(EnvVars):
-    """W piaskownicy Codexa na macOS przeglądarki nie uruchamiamy (okno „quit unexpectedly”)."""
-
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.tmp = Path(self._tmp.name)
-        self.marker = self.tmp / "launched"
-        self.html = self.tmp / "x.html"
-        self.html.write_text("<html><body>x</body></html>", encoding="utf-8")
-        self.setenv("GD_BROWSER", str(fake_browser(self.tmp, f"touch '{self.marker}'; echo '<html></html>'")))
         self.setenv("GD_BROWSER_TRY", None)
+        self.setenv("GD_LAUNCHER_PATH", None)
+        patch = mock.patch.object(browser.subprocess, "run", side_effect=AssertionError("start przeglądarki"))
+        self.launch = patch.start()
+        self.addCleanup(patch.stop)
+
+    def job(self, title):
+        self.assertEqual(run("library", "--set", self.root / "Grafiki ł")[0], 0)
+        code, out = run("new", "--title", title, "--formats", "ig-square", "--brand", KIWI / "brand")
+        self.assertEqual(code, 0, out)
+        job = Path(out.split("JOB:", 1)[1].strip().splitlines()[0])
+        (job / "composition" / "ig-square.html").write_text(
+            "<!doctype html><html><body>Test</body></html>", encoding="utf-8")
+        return job
+
+    def test_five_startups_doctor_env_status_and_new_are_passive(self):
+        for _ in range(5):
+            for cmd in ("doctor", "env", "brand", "library", "status"):
+                code, out = run(cmd)
+                self.assertEqual(code, 0, out)
+                if cmd in ("doctor", "env"):
+                    self.assertIn("RENDERER: untested", out)
+        job = self.job("Pierwsze zlecenie")
+        self.assertIn("JOB:", run("status", "--job", job)[1])
+        self.assertFalse((self.root / "ustawienia" / "renderer").exists())
+        self.launch.assert_not_called()
+
+    def test_missing_or_seatbelt_renderer_is_unavailable_without_launch(self):
         self.setenv("CODEX_SANDBOX", "seatbelt")
+        self.assertIn("RENDERER: unavailable", run("doctor")[1])
+        code, out = run("env", "--test-renderer")
+        self.assertEqual(code, 1, out)
+        self.assertIn("RENDERER: unavailable", out)
+        self.setenv("GD_BROWSER", str(self.root / "does-not-exist"))
+        self.assertIn("NO BROWSER", run("env")[1])
+        self.launch.assert_not_called()
 
-    def test_env_skips_smoke_test_and_does_not_launch(self):
-        code, out = run("env")
-        self.assertEqual(code, 0)
-        self.assertIn("BROWSER: ", out)
-        self.assertIn("BROWSER-TEST: SKIPPED (piaskownica Codexa na macOS", out)
-        self.assertIn("quit unexpectedly", out)
-        self.assertIn("Uruchom `env` poza piaskownicą.", out)
-        self.assertIn("SANDBOX?:", out)
-        self.assertRegex(out, r"PYTHON: \d+")
-        self.assertFalse(self.marker.exists())
+    def test_crash_is_reused_across_jobs_until_explicit_retry(self):
+        jobs = [self.job("Pierwsze zlecenie"), self.job("Drugie zlecenie")]
+        self.launch.side_effect = None
+        # Python zgłasza sygnał POSIX albo natywny kod wyjątku Windows.
+        crash = 0xC0000005 if os.name == "nt" else -6
+        self.launch.return_value = subprocess.CompletedProcess([], crash, b"", b"")
+        code, out = run("render", "--job", jobs[0])
+        self.assertEqual(code, 1, out)
+        self.assertIn("kodem 0xC0000005" if os.name == "nt" else "SIGABRT (kod -6)", out)
+        self.assertEqual(out.count("Następny krok:"), 1)
+        self.assertEqual(len(out.splitlines()), 1)
+        state_file, = (self.root / "ustawienia" / "renderer").glob("*.json")
+        saved = json.loads(state_file.read_text(encoding="utf-8"))
+        self.assertEqual(saved["state"], "failed")
+        self.assertEqual(saved["renderer"]["sandbox"], "unknown")
+        self.assertEqual(Path(saved["renderer"]["path"]), self.exe.resolve())
+        self.assertIn("RENDERER: failed", run("doctor")[1])
+        self.assertIn("JOB:", run("status", "--job", jobs[1])[1])
+        self.assertEqual(run("render", "--job", jobs[1]), (code, out))
+        self.launch.assert_called_once()
 
-    def test_browser_call_raises_sandbox_hint_without_launching(self):
-        with self.assertRaises(GdError) as cm:
-            browser.dump_dom(self.html, 100, 100)
-        msg = str(cm.exception)
-        self.assertTrue(msg.startswith("SANDBOX?:"), msg)
-        self.assertIn("poza piaskownicą", msg)
-        self.assertIn("GD_BROWSER_TRY=1", msg)
-        self.assertFalse(self.marker.exists())
+        self.launch.side_effect = self.successful_browser
+        code, out = run("env", "--test-renderer")
+        self.assertEqual(code, 0, out)
+        self.assertIn("RENDERER: ready", out)
+        self.assertEqual(self.launch.call_count, 3)
+        self.assertIn("RENDERER: ready", run("doctor")[1])
 
-    def test_try_variable_forces_launch(self):
-        self.setenv("GD_BROWSER_TRY", "1")
-        self.assertIn("<html>", browser.dump_dom(self.html, 100, 100))
-        self.assertTrue(self.marker.exists())
-        self.marker.unlink()
-        code, out = run("env")
-        self.assertIn("BROWSER-TEST: OK", out)
-        self.assertTrue(self.marker.exists())
+    @staticmethod
+    def successful_browser(args, **kwargs):
+        shot = next((arg.split("=", 1)[1] for arg in args if arg.startswith("--screenshot=")), None)
+        size = next(arg.split("=", 1)[1] for arg in args if arg.startswith("--window-size="))
+        if shot:
+            w, h = map(int, size.split(","))
+            Path(shot).write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", w, h))
+        report = b'<pre id="gd-report">{"elements":[{"id":"probe","box":[0,0,40,20]}]}</pre>'
+        return subprocess.CompletedProcess(args, 0, report, b"")
 
-    def test_empty_try_variable_does_not_force(self):
-        self.setenv("GD_BROWSER_TRY", "")
-        with self.assertRaises(GdError):
-            browser.dump_dom(self.html, 100, 100)
-        self.assertFalse(self.marker.exists())
+    def test_render_marks_ready_after_measurement_and_export(self):
+        job = self.job("Eksport")
+        self.launch.side_effect = self.successful_browser
+        code, out = run("render", "--job", job)
+        self.assertEqual(code, 0, out)
+        self.assertTrue((job / "final" / "ig-square.png").is_file())
+        self.assertEqual(self.launch.call_count, 2)
+        self.assertIn("RENDERER: ready", run("doctor")[1])
 
-    def test_other_sandbox_value_changes_nothing(self):
-        self.setenv("CODEX_SANDBOX", "landlock")
-        self.assertIn("<html>", browser.dump_dom(self.html, 100, 100))
-        self.assertTrue(self.marker.exists())
+    def test_successful_process_without_png_is_not_ready(self):
+        self.launch.side_effect = None
+        self.launch.return_value = subprocess.CompletedProcess([], 0,
+            b'<pre id="gd-report">{"elements":[{"id":"probe","box":[0,0,40,20]}]}</pre>', b"")
+        code, out = run("env", "--test-renderer")
+        self.assertEqual(code, 1, out)
+        self.assertIn("nie zapisała zrzutu", out)
+        self.assertIn("RENDERER: failed", run("doctor")[1])
 
-    def test_variable_unset_changes_nothing(self):
+    def test_new_browser_revision_or_execution_mode_is_untested(self):
+        self.launch.side_effect = None
+        self.launch.return_value = subprocess.CompletedProcess([], 2, b"", b"test")
+        self.assertEqual(run("env", "--test-renderer")[0], 1)
+        self.setenv("CODEX_SANDBOX", "other")
+        self.assertIn("RENDERER: untested", run("doctor")[1])
         self.setenv("CODEX_SANDBOX", None)
-        code, out = run("env")
-        self.assertIn("BROWSER-TEST: OK", out)
-        self.assertNotIn("SKIPPED", out)
-        self.assertTrue(self.marker.exists())
+        self.assertIn("RENDERER: failed", run("doctor")[1])
+        self.setenv("GD_LAUNCHER_PATH", str(self.root / "launcher.py"))
+        self.assertIn("RENDERER: untested", run("doctor")[1])
+        self.setenv("GD_LAUNCHER_PATH", None)
+        self.exe.write_bytes(b"revision 22")
+        self.assertIn("RENDERER: untested", run("doctor")[1])
+        self.launch.assert_called_once()
 
-    def test_no_browser_still_reports_no_browser(self):
-        self.setenv("GD_BROWSER", "/nie/ma/przegladarki")
-        code, out = run("env")
-        self.assertIn("NO BROWSER", out)
-        self.assertNotIn("SKIPPED", out)
+    def test_os_error_is_reported_once(self):
+        self.launch.side_effect = PermissionError("odmowa uruchomienia")
+        code, out = run("env", "--test-renderer")
+        self.assertEqual(code, 1, out)
+        self.assertIn("odmowa uruchomienia", out)
+        self.assertEqual(out.count("Następny krok:"), 1)
 
 
 if __name__ == "__main__":

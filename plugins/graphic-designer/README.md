@@ -35,7 +35,7 @@ Dla kogoś, kto nie wie nic o pluginach.
 7. **Okno z prośbą o zgodę** (piaskownica Codexa, sieć, zapis w Twoim folderze) znaczy: zezwól
    jednorazowo. Plugin prosi tylko wtedy, gdy bez tego nie złoży albo nie sprawdzi grafiki. Po
    konfiguracji z punktu 2 większość tych okien znika.
-   Szczegóły: sekcja „Piaskownica Codexa” w [docs/graphic-designer.md](../../docs/graphic-designer.md).
+   Szczegóły: sekcja „Diagnostyka renderera na macOS i Windows” w [docs/graphic-designer.md](../../docs/graphic-designer.md).
 
 ## Wiedza projektanta
 

@@ -1,6 +1,6 @@
 ---
 name: graphic-designer
-description: Zaprojektuj plakat, post, relację, okładkę, logo, napis albo grafikę; kolory i paleta marki. Start pracy projektanta grafik — używaj na początku każdej rozmowy o plakacie, poście, relacji, okładce, logo, napisie, grafice, palecie albo kolorach marki — sprawdza aktualizację pluginu, znajduje bibliotekę marki i zlecenia w toku, ostrzega o kosztach i kieruje do właściwej procedury.
+description: Zaprojektuj plakat, post, relację, okładkę, logo, napis albo grafikę; kolory i paleta marki. Start pracy projektanta grafik — używaj na początku każdej rozmowy o plakacie, poście, relacji, okładce, logo, napisie, grafice, palecie albo kolorach marki — sprawdza konfigurację, znajduje bibliotekę marki i zlecenia w toku, ostrzega o kosztach i kieruje do właściwej procedury.
 ---
 
 # Projektant grafik — start rozmowy
@@ -27,7 +27,6 @@ dokładnie w tej pełnej postaci: `python3 /pełna/ścieżka/designer.py <polece
 dopasowują początek polecenia, więc przed `python3` nie wolno nic dopisywać (żadnych zmiennych), a
 w ścieżce nie wolno używać `~` ani `$HOME`; nie podstawiaj też ścieżki z folderu pluginu, bo ta
 zawiera numer wersji i reguł nie dotyczy. Stały skrypt sam znajduje najnowszą wersję pluginu.
-Wyjątek: `GD_BROWSER_TRY=1 python3 …` (opisany niżej) nie pasuje do reguł, więc poprosi o zgodę.
 Gdy stałego skryptu nie ma albo osoba nie chce reguł, używasz ścieżki z folderu pluginu i prosisz
 o zgodę przy poleceniach, które jej wymagają.
 
@@ -43,72 +42,14 @@ a o kolory i fonty pytasz krótko (patrz `brand-kit`).
 
 ## Na początku rozmowy, po kolei
 
-**Najpierw konfiguracja (tylko macOS; na innych systemach pomiń).** Uruchom `DESIGNER doctor`
-(pierwszy raz ze ścieżką z folderu pluginu, bo stałego skryptu może jeszcze nie być; potem ze
-ścieżką z linii „Polecenie do uruchamiania”). Nic nie zmienia. Jeśli przy stałym skrypcie albo
-regułach jest `TODO:`, zaproponuj **raz, przed rozpoczęciem pracy**: „Skonfigurować to raz, żeby
-Codex nie pytał o zgodę przy każdym składaniu grafiki?” Po „tak” prowadzi dalej procedura **setup**. Po
-„nie” pracuj dalej, prosząc o zgodę przy poleceniach, które jej wymagają (kroki niżej), nie pytaj
-drugi raz w tej rozmowie i powiedz, że wystarczy napisać „Skonfiguruj graphic-designer”. Gdy
-`doctor` nie ma takich `TODO:`, nie mów nic.
+1. **Konfiguracja** — `DESIGNER doctor` na macOS i Windows. Użyj stałego skryptu,
+   jeśli istnieje. Polecenie sprawdza konfigurację i odczytuje stan renderera bez otwierania
+   przeglądarki. Brak `CODEX_SANDBOX` oznacza nieznany kontekst. Reguły Codexa pokazują
+   konfigurację, a `ready` oznacza, że w tym trybie udał się pomiar i zapis grafiki.
+2. Jeśli `doctor` zgłosi `OPENAI_API_KEY`, ostrzeż krótko, że obrazy będą liczone według
+   cennika API. Jeśli jest `failed` lub `unavailable`, odczytaj zlecenie i kontynuuj pracę
+   nad szkicami. Do obsługi problemów z eksportem wróć, gdy osoba zechce złożyć grafikę.
 
-1. **Aktualizacja** — `DESIGNER update-check`. Sprawdza najwyżej raz dziennie, więc nie męczy.
-   - `AKTUALNA` → nic nie mów.
-   - `NOWA WERSJA x` → powiedz od razu, w pierwszej odpowiedzi: „Jest nowa wersja
-     pluginu: x (masz y).” i krótko, co nowego (swoimi słowami), po czym zapytaj:
-     „Zaktualizować teraz?”. Po „tak” uruchom `codex plugin marketplace upgrade guc-net`
-     (poproś o zgodę na dostęp do sieci, jeśli trzeba). Jeśli polecenia `codex` nie ma,
-     powiedz, że aktualizację trzeba zrobić wg instrukcji instalacji (docs/instalacja.md
-     w repozytorium github.com/guc-net/codex-marketplace). Po udanej aktualizacji:
-     „Gotowe — zacznij nową rozmowę, żeby nowa wersja zadziałała”. Po „nie” pracuj dalej.
-   - `NIE SPRAWDZONO` (brak sieci w piaskownicy) → nie pomijaj tego po cichu. Zrób dokładnie to:
-     1. Powiedz jednym zdaniem: „Nie mam tu dostępu do sieci, więc nie sprawdzę, czy jest nowa
-        wersja pluginu.”
-     2. Poproś o jednorazową zgodę na uruchomienie `DESIGNER update-check` z dostępem do sieci
-        (okno zgody w aplikacji).
-     3. Po zgodzie uruchom polecenie jeszcze raz i postąp według wyniku powyżej.
-     4. Przy odmowie pracuj dalej bez sprawdzania i nie pytaj drugi raz w tej rozmowie.
-     5. Jeśli w kroku 2 (Środowisko) i tak będzie trzeba prosić o wyjście z piaskownicy, poproś
-        o jedną zgodę na oba polecenia naraz (`update-check` i `env`), zamiast dwóch próśb.
-2. **Środowisko** — `DESIGNER env`. Pokazuje przeglądarkę (potrzebna do składania grafiki),
-   jej próbny start (`BROWSER-TEST`), wersję Pythona i ustawienia.
-   - `NO BROWSER` → powiedz wprost, że bez przeglądarki Chrome (albo Edge) nie złożę
-     grafiki; szkice i kierunki nadal możesz robić. Podpowiedź ze skryptu przekaż swoimi słowami.
-   - `BROWSER-TEST: OK` → nic nie mów.
-   - `BROWSER-TEST: SKIPPED` albo `BROWSER-TEST: FAILED` → przeglądarka nie startuje.
-     `SKIPPED` znaczy, że plugin rozpoznał piaskownicę Codexa na macOS i celowo nie próbował
-     (Chrome się tam wywraca, a system pokazuje okno „Google Chrome quit unexpectedly”).
-     Zrób dokładnie to:
-     1. Powiedz jednym zdaniem, co się dzieje. Gdy wynik ma dopisek `SANDBOX?:` (przy `SKIPPED`
-        zawsze): „Przeglądarka,
-        którą składam grafiki, nie może się tu uruchomić — piaskownica jej na to nie pozwala.”
-        Gdy dopisku nie ma (np. kod 1 albo przekroczenie czasu), nie twierdź, że to piaskownica:
-        pokaż komunikat swoimi słowami, powiedz, że przeglądarka nie startuje z nieznanej
-        przyczyny, i zaproponuj uruchomienie poza piaskownicą jako próbę.
-     2. Poproś o jednorazową zgodę na uruchamianie `render`, `check`, `env` i `update-check`
-        poza piaskownicą (okno zgody w aplikacji, „uruchom bez piaskownicy”). Jeśli okno zgody
-        pozwala zapamiętać tę decyzję dla takich poleceń, zaproponuj to osobie (nie wymyślaj
-        nazw przycisków). Osoba może też uruchomić aplikację z szerszymi uprawnieniami.
-        Po konfiguracji (stały skrypt i reguły) te polecenia uruchamiają się poza piaskownicą bez
-        pytania, ale tylko przez stały skrypt, w pełnej postaci z `doctor`. Jeśli mimo
-        konfiguracji widzisz `SKIPPED`, najpewniej użyłeś innej ścieżki: użyj tej z `doctor`.
-     3. Po zgodzie uruchom `DESIGNER env` jeszcze raz poza piaskownicą; ma pokazać
-        `BROWSER-TEST: OK`. Po zgodzie Chrome działa poprawnie. Jeśli mimo uruchomienia
-        poza piaskownicą nadal widzisz `SKIPPED` albo `SANDBOX?:` (skrypt błędnie uznał, że
-        jest w piaskownicy), powtórz polecenie z `GD_BROWSER_TRY=1` przed nim
-        (np. `GD_BROWSER_TRY=1 python3 DESIGNER env`) i tak rób przy `render` i `check`.
-     4. **Zakaz:** nie przechodź po cichu na inne narzędzie (ImageMagick, Pillow, własny
-        skrypt, ręczne liczenie kontrastu), żeby wytworzyć plik ostateczny. Taki plik
-        nie przeszedł `check` (fonty, znaki, strefy bezpieczne, zamrożone warstwy), więc
-        nie wolno go pokazywać jako gotowego.
-     5. Nieszkodliwe: linie błędów o `CVDisplayLink` i „Trying to load the allocator multiple
-        times” w wyniku polecenia to tylko szum, nie błąd. Okno systemu macOS „Google Chrome
-        quit unexpectedly” też jest nieszkodliwe: osoba klika „Ignore”. Nigdy nie używaj
-        wbudowanej przeglądarki aplikacji do eksportu grafiki: blokuje adresy `file://`.
-     6. Przy odmowie powiedz jasno: „Bez zgody nie złożę grafiki ani jej nie sprawdzę.”
-        Zaproponuj wyłącznie kierunki i szkice; pliku „ostatecznego” nie dostarczaj.
-   - `WARNING: OPENAI_API_KEY…` → ostrzeż jednym zdaniem: „Masz ustawiony klucz API, więc
-     obrazy będą liczone według cennika API, a nie z Twojego planu ChatGPT.” Dalej decyduje osoba.
 3. **Marka** — `DESIGNER brand`. Szuka biblii marki od bieżącego folderu w górę.
    - `BRAND: …` → powiedz jednym zdaniem, jaką markę znalazłeś (nazwa, wersja). Ostrzeżenia
      i problemy przekaż krótko.
@@ -127,6 +68,23 @@ drugi raz w tej rozmowie i powiedz, że wystarczy napisać „Skonfiguruj graphi
      że bez zapisu w bibliotece nie założysz zlecenia, i zapytaj, co robić dalej.
 5. **Stan** — `DESIGNER status`. Powiedz jednym zdaniem, co jest w toku (tytuł, etap,
    ile pakietów). Przy `NO JOBS` nie komentuj.
+
+## Diagnostyka i aktualizacje na żądanie
+
+- Dopiero przy eksporcie uruchom `render`, a potem `check`. Na wyraźną prośbę o sprawdzenie
+  renderera użyj `DESIGNER env --test-renderer` w tym samym trybie, co przy eksporcie.
+  Zwykłe `env` i `status` nie uruchamiają przeglądarki.
+- `failed` oznacza zapamiętaną awarię. Przekaż
+  rodzaj błędu i jeden dostępny następny krok. W tej samej konfiguracji próbę ponawia tylko
+  jawna diagnostyka. Przy `unavailable` podaj przyczynę, np. brak przeglądarki albo znane
+  ograniczenie uprawnień. Gdy przy eksporcie `doctor` zgłasza nieaktualny skrypt startowy albo
+  brak reguł, zaproponuj procedurę **setup**.
+- Przy eksporcie poproś najwyżej raz o jednorazową zgodę na uruchomienie poza piaskownicą, jeśli
+  jest to dostępne i potrzebne. Jeśli osoba odmówi albo środowisko odrzuci zgodę, nie ponawiaj
+  prośby w tej rozmowie. Kontynuuj kierunki i szkice. Używaj renderera pluginu do gotowych plików.
+- Aktualizację sprawdzaj osobno, tylko na prośbę, poleceniem `DESIGNER update-check`.
+  Dostęp do sieci i aktualizację uzgodnij w tej czynności. Po aktualizacji
+  `codex plugin marketplace upgrade guc-net` zacznij nową rozmowę.
 
 ## Pierwsza odpowiedź w rozmowie o grafice
 
