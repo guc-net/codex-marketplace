@@ -71,8 +71,15 @@ wtedy sprawdzasz każdą literę i polskie znaki. Jak pisać polecenia dla gener
 
 ## 1. Zlecenie
 
-1. Jeśli zlecenia jeszcze nie ma: `DESIGNER new --title "Plakat otwarcia" --formats ig-post,ig-story`
-   (opcjonalnie `--project <nazwa>` i `--brand <folder brand/>`). Dostępne formaty:
+1. Ustal folder projektu z bieżącego miejsca pracy albo z jasnej wskazówki osoby. Przy kilku
+   możliwościach zapytaj, który wybrać; poza projektem zapytaj, gdzie zapisać pracę. Nie używaj
+   folderu tymczasowego rozmowy. Jeśli zlecenia jeszcze nie ma: `DESIGNER new --title "Plakat otwarcia"
+   --formats ig-post,ig-story --project-dir <folder-projektu>` (opcjonalnie `--project <nazwa>`,
+   `--brand <folder brand/>` i `--output-folder <podkatalog>`; domyślnie `generated_images`).
+   Przed generowaniem wymagana jest udana próba zapisu i usunięcia pliku próbnego w folderze docelowym.
+   Przy odmowie dostępu pokaż dokładną ścieżkę i nie generuj; poproś o przyznanie dostępu lub wskazanie
+   innego folderu, a po zmianie ponów próbę. Gdy projektu nie ustalono, użyj dotychczasowej biblioteki.
+   Dostępne formaty:
    `ig-post`, `ig-square`, `ig-story`, `fb-event`, `a4-print`, `a3-print`
    (rozmiary i strefy: `../graphic-designer/references/formats.md`, wydruk: `../graphic-designer/references/print.md`).
    Gdy nie ma biblii marki, zlecenie powstaje bez niej; po jej założeniu
@@ -97,7 +104,8 @@ Kierunek różniący się od innych tylko kolorem odpada. Każdy ma:
 - podgląd (szkic z generatora albo makieta).
 
 Każdy podgląd zapisz: `DESIGNER draft --job <slug> --file <plik> --direction A --note "Wiosenna
-gęstwina: ciemne tło, zielony napis"` (polecenie generatora dodaj w `--prompt`).
+gęstwina: ciemne tło, zielony napis"` (polecenie generatora dodaj w `--prompt`). Zapisany wpis
+zawiera ścieżkę pliku, kierunek, wersję i SHA-256.
 
 Potem **zatrzymaj się i czekaj na wybór**. Gdy osoba wybierze, zapisz to od razu:
 `DESIGNER choose --job <slug> --direction A`. Liczbę kierunków osoba może zmienić; przy więcej niż
@@ -122,8 +130,8 @@ i czekaj na „akceptuję” albo poprawkę.
   `generated`, `photo`, `brand` albo `composed`. Zamrożona warstwa jest nietykalna: nie generujesz
   jej ponownie. Gdy prośba narusza zamrożony element, nazwij to wprost („to tło jest zamrożone
   — odmrozić?”). Po „tak” użyj `freeze` z `--replace`, nie wcześniej.
-- Po zamrożeniu **zapytaj, czy udostępnić pracę w toku zespołowi** (`share`): „Zapisać to, co
-  mamy, jako pakiet w repozytorium, żeby inni mogli zobaczyć?” Bez „tak” nie rób tego.
+- Lokalny zapis nie oznacza udostępnienia zespołowi ani żadnej operacji Git. `share` wykonuj tylko
+  na wyraźną prośbę o przekazanie pracy zespołowi.
   `DESIGNER share --job <slug> --repo <korzeń repozytorium>` (`--replace`, gdy pakiet już
   ma `final/`); potem zapisz pakiet w repozytorium według `AGENTS.md` tego repozytorium.
 

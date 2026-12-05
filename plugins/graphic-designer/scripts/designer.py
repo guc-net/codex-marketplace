@@ -28,8 +28,16 @@ def _job_line(job: Path) -> str:
         return f"- {job.parent.name}/{job.name}: PROBLEM: nie mogę odczytać job.json"
     stage = d.get("stage", "?")
     step = jobs.NEXT_STEP.get(stage)
+    delivery_files = d.get("delivery", {}).get("files", [])
+    exports = [f for f in delivery_files if f.get("kind") == "export"]
+    verified = any(f.get("verified") and f.get("check", {}).get("sha256") == f.get("sha256")
+                   and (job / f.get("path", "")).is_file()
+                   and jobs.sha256_of(job / f["path"]) == f.get("check", {}).get("sha256")
+                   for f in exports)
     return (f"- {job.parent.name}/{job.name}: {d.get('title', '?')} | etap: {stage}"
             + (f" → {step}" if step else "")
+            + (f" | kierunek: {d.get('chosen')}" if d.get("chosen") else "")
+            + (f" | eksport: {'sprawdzony' if verified else 'wymaga kontroli'}" if exports else "")
             + f" | warstwy: {len(jobs.layer_metas(job))} | formaty: {', '.join(d.get('formats', []))}")
 
 
@@ -59,13 +67,16 @@ def cmd_library(args) -> int:
 
 def cmd_new(args) -> int:
     formats = [f.strip() for f in args.formats.split(",") if f.strip()]
+    project_dir = Path(args.project_dir).expanduser() if args.project_dir else None
     if args.brand:
         brand_dir = brandlib.resolve(Path(args.brand))
         if brand_dir is None:
             raise GdError(f"nie znalazłem biblii marki (brand/brand.md) w {args.brand} ani wyżej")
     else:
-        brand_dir = brandlib.find_brand(Path.cwd())
-    job = jobs.create(args.title, formats, args.project, brand_dir)
+        brand_dir = brandlib.find_brand(project_dir or Path.cwd())
+    if project_dir is None:
+        project_dir = _current_project_root(brand_dir)
+    job = jobs.create(args.title, formats, args.project, brand_dir, project_dir, args.output_folder)
     info(f"JOB: {job}")
     if brand_dir is None:
         info("NO BRAND: zlecenie bez biblii marki. Załóż ją (brand-init --dir <zlecenie>) i zapisz "
@@ -95,18 +106,22 @@ def cmd_status(args) -> int:
             info("PROBLEM: zamrożone warstwy zmieniły się albo zniknęły: " + ", ".join(changed))
         return 0
     lib = jobs.library()
-    if lib is None:
-        info("NOT SET: biblioteka zleceń nie jest ustawiona. Ustaw: designer.py library --set <folder>")
+    local_jobs = []
+    current_project = _current_project_root()
+    if current_project:
+        local_jobs = jobs.all_jobs(current_project / "generated_images") if (current_project / "generated_images").is_dir() else []
+    found = jobs.all_jobs(lib) if lib is not None and lib.is_dir() else []
+    found = sorted(set(found + local_jobs))
+    if found:
+        info(f"JOBS: {len(found)}" + (f" | biblioteka: {lib}" if lib else ""))
+        for j in found:
+            info(_job_line(j))
+    elif lib is None:
+        info("NOT SET: biblioteka zleceń nie jest ustawiona; nowe zlecenia w rozpoznanym projekcie zapisują się w generated_images/.")
     elif not lib.is_dir():
         info(f"MISSING: biblioteka {lib} nie istnieje (odłączony dysk?).")
     else:
-        found = jobs.all_jobs(lib)
-        if found:
-            info(f"JOBS: {len(found)} w {lib}")
-            for j in found:
-                info(_job_line(j))
-        else:
-            info(f"NO JOBS: w {lib} nie ma jeszcze zleceń.")
+        info(f"NO JOBS: w {lib} ani bieżącym projekcie nie ma jeszcze zleceń.")
     pkgs = jobs.repo_packages(Path.cwd())
     if pkgs:
         info(f"PACKAGES: {len(pkgs)} w toku w repozytorium (graphics/ bez final/)")
@@ -115,6 +130,20 @@ def cmd_status(args) -> int:
     else:
         info("NO PACKAGES: w bieżącym repozytorium nie ma pakietów w toku.")
     return 0
+
+
+def _current_project_root(brand_dir=None):
+    """Najbliższy katalog projektu z repozytorium; None poza rozpoznanym projektem."""
+    cur = Path.cwd().resolve()
+    for candidate in (cur, *cur.parents):
+        if (candidate / ".git").exists():
+            if brand_dir is not None:
+                try:
+                    Path(brand_dir).resolve().relative_to(candidate)
+                except ValueError:
+                    return None
+            return candidate
+    return None
 
 
 def cmd_draft(args) -> int:
@@ -202,6 +231,15 @@ def cmd_render(args) -> int:
     files = render.render_job(job, args.format, args.preview)
     if not args.preview:
         jobs.advance(job, "composition")
+        from gd import png
+        formats = {f["id"]: f for f in jobs.known_formats()}
+        for path in files:
+            if path.parent.name == "final":
+                fid = path.stem
+                fmt = formats.get(fid, {})
+                size = list(png.size(path)) if path.suffix.lower() == ".png" else None
+                jobs.record_file(job, path, "export", format=fid, dimensions_px=size,
+                                 page_mm=fmt.get("page_mm"), stage="rendered")
     info("RENDERED: " + ", ".join(str(f) for f in files))
     return 0
 
@@ -211,6 +249,27 @@ def cmd_check(args) -> int:
     job = jobs.job_dir(args.job)
     findings = checks.run(job)
     bad = [f for f in findings if not f.ok]
+    data = jobs.load(job)
+    for fid in data.get("formats", []):
+        fmt = next((f for f in jobs.known_formats() if f["id"] == fid), {})
+        for suffix in ("png", "pdf"):
+            path = job / "final" / f"{fid}.{suffix}"
+            rel = path.relative_to(job).as_posix()
+            if path.is_file() and not any(f.get("path") == rel for f in data.get("delivery", {}).get("files", [])):
+                details = {"format": fid, "page_mm": fmt.get("page_mm"), "stage": "rendered"}
+                if suffix == "png":
+                    from gd import png
+                    details["dimensions_px"] = list(png.size(path))
+                jobs.record_file(job, path, "export", **details)
+                data = jobs.load(job)
+    report = {"result": "OK" if not bad else "PROBLEMS", "checked_at": now_iso(),
+              "findings": [{"format": f.format, "code": f.code, "ok": f.ok, "message": f.message}
+                           for f in findings]}
+    for entry in data.get("delivery", {}).get("files", []):
+        if entry.get("kind") == "export" and (job / entry["path"]).is_file():
+            entry["check"] = {**report, "sha256": jobs.sha256_of(job / entry["path"])}
+            entry["verified"] = not bad
+    jobs.save(job, data)
     if not bad:
         info(f"OK: {len(findings)}/{len(findings)}")
         return 0
@@ -359,6 +418,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--title", required=True)
     s.add_argument("--formats", required=True, help="identyfikatory po przecinku, np. ig-post,ig-story")
     s.add_argument("--project", help="projekt (domyślnie nazwa marki)")
+    s.add_argument("--project-dir", help="folder projektu; nowe zlecenie trafi do generated_images/<zlecenie>/")
+    s.add_argument("--output-folder", help="folder względny w projekcie (domyślnie generated_images)")
     s.add_argument("--brand", help="katalog brand/ albo miejsce, od którego szukać")
     s.set_defaults(func=cmd_new)
     s = sub.add_parser("set-brand", help="zapisz bibliotekę marki w zleceniu")

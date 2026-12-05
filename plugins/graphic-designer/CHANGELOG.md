@@ -3,6 +3,13 @@
 Najnowsza wersja na górze. Ten plik czyta plugin, kiedy mówi Ci o aktualizacji —
 pisz więc tak, żeby rozumiał to ktoś, kto nie programuje.
 
+## 0.3.0 — 2026-12-05
+
+- Nowe zlecenia zapisują szkice i gotowe pliki w `generated_images/<zlecenie>/` rozpoznanego lub wskazanego projektu; przed generowaniem sprawdzany jest zapis i usunięcie pliku próbnego.
+- Przy braku dostępu plugin podaje ścieżkę i niedostępną czynność, żeby można było nadać dostęp albo wybrać inne miejsce. Nie przełącza się po cichu do folderu tymczasowego.
+- `status` odtwarza lokalne zlecenia i wybrany kierunek. Wpisy plików zapisują wersję i SHA-256; wynik `check` wiąże się ze skrótem sprawdzonego eksportu.
+- Eksporty wieloformatowe renderują się w katalogu tymczasowym, a poprzednie pliki pozostają przy błędzie renderowania.
+
 ## 0.2.2 — 2026-12-05
 
 - Otwarcie rozmowy, odczyt stanu zleceń i sprawdzenie konfiguracji nie uruchamiają Chrome.

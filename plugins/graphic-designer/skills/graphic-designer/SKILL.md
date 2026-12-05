@@ -55,17 +55,18 @@ a o kolory i fonty pytasz krótko (patrz `brand-kit`).
      i problemy przekaż krótko.
    - `NO BRAND` → powiedz, że nie znasz marki; zlecenia możesz robić bez biblii, jeśli osoba
      dołączy logo, kolory i fonty (procedura **brand-kit**, część „Praca bez biblii”).
-4. **Biblioteka zleceń** — `DESIGNER library`. To stały folder na wszystkie zlecenia: robocze
-   wersje, warstwy, podglądy. Leży poza repozytoriami; szkice nigdy tam nie trafiają.
-   - `LIBRARY: <folder>` → pracujesz tam. Zlecenie wskazujesz samym slugiem: `--job <slug>`.
-   - `NOT SET` → **przed założeniem zlecenia** zapytaj, gdzie trzymać grafiki, z gotową
-     odpowiedzią `~/Documents/Graphics-work` (Windows: `Documents\Graphics-work`). Po
-     odpowiedzi `DESIGNER library --set <folder>`.
-   - **Biblioteki nie zmieniasz sam.** Nie ustawiaj zmiennej `GD_HOME` na inny folder, nie
-     wskazuj innej biblioteki i nie zakładaj drugiej (np. w folderze rozmowy), żeby ominąć
-     ograniczenia zapisu. Jeśli skonfigurowany folder jest w piaskownicy tylko do odczytu,
-     poproś o jednorazową zgodę na zapis właśnie tam, jednym zdaniem. Przy odmowie powiedz,
-     że bez zapisu w bibliotece nie założysz zlecenia, i zapytaj, co robić dalej.
+4. **Miejsce zapisu** — jeśli bieżący folder jednoznacznie wskazuje projekt albo osoba go podała,
+   nowe zlecenie zapisuj w `<projekt>/generated_images/<zlecenie>/` przez `new --project-dir <projekt>`.
+   Gdy jest kilka możliwych projektów, zapytaj, który wybrać. Poza rozpoznanym projektem zapytaj,
+   gdzie pracę zapisać; folder rozmowy tymczasowej nie jest projektem. Nie zaczynaj generowania,
+   dopóki zapis i usunięcie pliku próbnego w miejscu docelowym nie przejdą. Jeśli brak dostępu,
+   podaj dokładną ścieżkę i czynność, która się nie udała; poproś o zgodę na zapis lub dostęp do
+   tego miejsca albo wskazanie innego folderu, a po zmianie ponów próbę. Nie zapisuj po cichu w innym miejscu.
+   Podkatalog można ustawić przez `--output-folder <ścieżka-względna>`. Jeśli projekt nie jest
+   ustalony, użyj dotychczasowej biblioteki zleceń (`DESIGNER library`); nie zmieniaj jej sam,
+   nie ustawiaj `GD_HOME` na inny folder i nie zakładaj drugiej biblioteki, by obejść brak dostępu.
+   Gdy nie ma projektu ani ustawionej biblioteki, zapytaj o miejsce; podpowiedź:
+   `~/Documents/Graphics-work` (Windows: `Documents\Graphics-work`).
 5. **Stan** — `DESIGNER status`. Powiedz jednym zdaniem, co jest w toku (tytuł, etap,
    ile pakietów). Przy `NO JOBS` nie komentuj.
 
