@@ -416,6 +416,21 @@ class RendererDiagnostics(EnvVars):
         self.assertEqual(self.launch.call_count, 3)
         self.assertIn("RENDERER: ready", run("doctor")[1])
 
+    def test_check_does_not_retry_failed_export_if_diagnostics_cannot_be_saved(self):
+        job = self.job("Nieudany eksport")
+        (self.root / "ustawienia" / "renderer").write_text("brak katalogu", encoding="utf-8")
+        self.launch.side_effect = None
+        crash = 0xC0000005 if os.name == "nt" else -6
+        self.launch.return_value = subprocess.CompletedProcess([], crash, b"", b"")
+
+        code, out = run("render", "--job", job)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Zapis wyniku diagnostyki jest niedostępny", out)
+        code, out = run("check", "--job", job)
+        self.assertEqual(code, 3, out)
+        self.assertIn("brak pliku final/ig-square.png", out)
+        self.launch.assert_called_once()
+
     @staticmethod
     def successful_browser(args, **kwargs):
         shot = next((arg.split("=", 1)[1] for arg in args if arg.startswith("--screenshot=")), None)

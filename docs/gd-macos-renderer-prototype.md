@@ -68,6 +68,19 @@ utworzyła zrzut oraz PDF. W profilu CLI `workspace-write` WebKit zgłosił
 odmowę dostępu do usług macOS, a nawigacja nie zakończyła się w limicie 12
 sekund. Ta próba nie potwierdziła WebKit jako renderera dla tego profilu.
 
+## Próba przez stały plik startowy w Work
+
+W drugiej próbie zlecenie było w katalogu projektu. Stały plik startowy
+wybrał wtyczkę `0.3.0`, a `render` i `check` po jednym razie uruchomiły
+systemowy Chrome. Oba procesy zakończyły się `SIGABRT` przy rejestracji
+aplikacji w macOS. Pojawiły się dwa okna awarii, a zapis wyniku pierwszej
+awarii w ustawieniach był niedostępny. `chrome-headless-shell` nie był
+używany w tej próbie.
+
+`check` zgłasza teraz brak końcowego PNG dla danego formatu przed pomiarem
+kompozycji. Próba regresji odtwarza awarię i niedostępny zapis diagnostyki,
+a następnie potwierdza, że `check` nie ponawia startu silnika.
+
 ## Kryterium przed wydaniem
 
 W ChatGPT Work trzeba potwierdzić zatwierdzoną ścieżkę uruchomienia lokalnego
