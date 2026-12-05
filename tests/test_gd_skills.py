@@ -74,7 +74,7 @@ class SkillsCase(unittest.TestCase):
         for phrase in ("Nie zmieniam:", "Zmieniam tylko:", "freeze", "check", "finalize", "Kiwi Studio"):
             self.assertIn(phrase, job)
         entry = (SKILLS / "graphic-designer" / "SKILL.md").read_text(encoding="utf-8")
-        for phrase in ("update-check", "env", "Graphics-work", "OPENAI_API_KEY"):
+        for phrase in ("update-check", "env", "OPENAI_API_KEY", "Graphics-work"):
             self.assertIn(phrase, entry)
 
     def test_startup_defers_renderer_and_updates(self):
@@ -89,7 +89,7 @@ class SkillsCase(unittest.TestCase):
 
     def test_library_not_changed_without_asking(self):
         entry = (SKILLS / "graphic-designer" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("Biblioteki nie zmieniasz sam", entry)
+        self.assertIn("nie zmieniaj jej sam", entry)
         self.assertIn("GD_HOME", entry)
         self.assertIn("nie zakładaj drugiej", entry)
         self.assertIn("zgodę na zapis", entry)

@@ -331,33 +331,46 @@ def render_job(job_dir: Path, only: Optional[str] = None, preview: bool = False)
         _verify(report(job / "composition" / f"{i}.html", brand, known[i]), i,
                 job / "composition" / f"{i}.html")
     produced: List[Path] = []
-    for i in ids:
-        fmt, comp = known[i], job / "composition" / f"{i}.html"
-        w, h = fmt["width"], fmt["height"]
-        if preview:
-            built = build_html(comp, brand, fmt, overlay=True)
+    if not preview:
+        (job / "final").mkdir(parents=True, exist_ok=True)
+    staging = None if preview else Path(tempfile.mkdtemp(prefix=".gd-export-", dir=job / "final"))
+    staged = []
+    try:
+        for i in ids:
+            fmt, comp = known[i], job / "composition" / f"{i}.html"
+            w, h = fmt["width"], fmt["height"]
+            if preview:
+                built = build_html(comp, brand, fmt, overlay=True)
+                try:
+                    out = job / "drafts" / f"preview-{i}.png"
+                    browser.screenshot(built, out, w, h)
+                    produced.append(out)
+                finally:
+                    shutil.rmtree(built.parent, ignore_errors=True)
+                continue
+            built = build_html(comp, brand, fmt)
             try:
-                out = job / "drafts" / f"preview-{i}.png"
-                browser.screenshot(built, out, w, h)
-                produced.append(out)
+                target = staging / f"{i}.png"
+                browser.screenshot(built, target, w, h)
+                staged.append((target, job / "final" / f"{i}.png"))
             finally:
                 shutil.rmtree(built.parent, ignore_errors=True)
-            continue
-        built = build_html(comp, brand, fmt)
-        try:
-            out = job / "final" / f"{i}.png"
-            browser.screenshot(built, out, w, h)
-            produced.append(out)
-        finally:
-            shutil.rmtree(built.parent, ignore_errors=True)
-        if fmt.get("pdf"):
-            built = build_html(comp, brand, fmt, pdf=True)
-            try:
-                out = job / "final" / f"{i}.pdf"
-                browser.pdf(built, out, w, h)
-                produced.append(out)
-            finally:
-                shutil.rmtree(built.parent, ignore_errors=True)
+            if fmt.get("pdf"):
+                built = build_html(comp, brand, fmt, pdf=True)
+                try:
+                    target = staging / f"{i}.pdf"
+                    browser.pdf(built, target, w, h)
+                    staged.append((target, job / "final" / f"{i}.pdf"))
+                finally:
+                    shutil.rmtree(built.parent, ignore_errors=True)
+        if staging is not None:
+            # Render all formats first; a failed PNG/PDF leaves every previous export untouched.
+            for source, dest in staged:
+                source.replace(dest)
+                produced.append(dest)
+    finally:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
     if identity is not None:
         browser.record_ready(identity)
     return produced

@@ -110,9 +110,12 @@ Zapytaj, którą wybiera. Bez odpowiedzi nie zakładaj, że wybrała pierwszą.
 
 ## Krok 4. Pozostałe ustawienia (w tej samej rozmowie)
 
-- **Folder na zlecenia.** Gdy `doctor` pokazuje `TODO:` przy bibliotece zleceń, zapytaj, gdzie
-  trzymać grafiki, z gotową odpowiedzią `~/Documents/Graphics-work` (Windows:
-  `Documents\Graphics-work`). Po odpowiedzi uruchom `DESIGNER library --set <folder>`.
+- **Folder na zlecenia.** Jeśli praca jest w jednoznacznym projekcie, nowe zlecenie zapisuje się
+  domyślnie w `<projekt>/generated_images/`; nie trzeba wtedy ustawiać biblioteki. Poza projektem
+  zapytaj, gdzie trzymać zlecenia. Podpowiedź: `~/Documents/Graphics-work` (Windows:
+  `Documents\Graphics-work`), potem `DESIGNER library --set <folder>`. Przed tworzeniem zlecenia
+  plugin sprawdza możliwość zapisu i usunięcia pliku próbnego; przy braku dostępu pokazuje ścieżkę
+  i czeka na zmianę dostępu albo wybór innego folderu.
 - **Model.** Zalecany jest `gpt-6.1-sol` na poziomie Medium. W aplikacji wybierasz go pod polem
   wiadomości, w wierszu poleceń poleceniem `/model`. To osoba ustawia sama.
 - **Sprawdzanie aktualizacji (opcjonalnie).** `DESIGNER update-check` potrzebuje sieci. Po

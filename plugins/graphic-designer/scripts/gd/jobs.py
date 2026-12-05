@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
+import tempfile
 from pathlib import Path
 from typing import List, Optional
 
@@ -80,8 +82,16 @@ def job_dir(job: str) -> Path:
     if (p / "job.json").is_file():
         return p.resolve()
     lib = library()
-    if lib is not None and lib.is_dir():
-        matches = [j for j in all_jobs(lib) if j.name == job]
+    pools = all_jobs(lib) if lib is not None and lib.is_dir() else []
+    cur = Path.cwd().resolve()
+    for root in (cur, *cur.parents):
+        if (root / ".git").exists():
+            local = root / "generated_images"
+            if local.is_dir():
+                pools.extend(all_jobs(local))
+            break
+    if pools:
+        matches = sorted({j.resolve() for j in pools if j.name == job})
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:
@@ -99,22 +109,68 @@ def load(job: Path) -> dict:
 
 
 def save(job: Path, data: dict) -> None:
-    (Path(job) / "job.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
-                                        encoding="utf-8")
+    path = Path(job) / "job.json"
+    payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    fd, name = tempfile.mkstemp(prefix=".job-", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        Path(name).replace(path)
+    finally:
+        Path(name).unlink(missing_ok=True)
 
 
-def create(title: str, formats: List[str], project: Optional[str], brand_dir: Optional[Path]) -> Path:
+def record_file(job: Path, path: Path, kind: str, **details) -> None:
+    data = load(job)
+    files = data.setdefault("delivery", {}).setdefault("files", [])
+    rel = Path(path).resolve().relative_to(Path(job).resolve()).as_posix()
+    entry = {"path": rel, "kind": kind, "version": details.pop("version", None),
+             "sha256": sha256_of(path), **details}
+    files[:] = [f for f in files if f.get("path") != rel]
+    files.append(entry)
+    save(job, data)
+
+
+def project_output_dir(project_dir: Path, custom: Optional[str] = None) -> Path:
+    """Folder bazowy zleceń w projekcie; sprawdź realny zapis i usuwanie przed pracą."""
+    root = Path(project_dir).expanduser().resolve()
+    if not root.is_dir():
+        raise GdError(f"nie ma katalogu projektu {root}")
+    relative = Path(custom or "generated_images")
+    if relative.is_absolute() or ".." in relative.parts:
+        raise GdError("folder zapisu projektu musi być ścieżką względną bez '..'")
+    target = root / relative
+    target = target.resolve()
+    try:
+        target.relative_to(root)
+    except ValueError:
+        raise GdError(f"folder zapisu {target} wskazuje poza projektem {root}")
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        fd, probe = tempfile.mkstemp(prefix=".gd-write-check-", dir=target)
+        os.close(fd)
+        Path(probe).unlink()
+    except OSError as e:
+        raise GdError(f"brak dostępu do zapisu/usunięcia w {target}: {e}. "
+                      "Nadaj dostęp temu folderowi i ponów albo wskaż inną lokalizację.")
+    return target
+
+
+def create(title: str, formats: List[str], project: Optional[str], brand_dir: Optional[Path],
+           project_dir: Optional[Path] = None, output_folder: Optional[str] = None) -> Path:
     if not title.strip():
         raise GdError("podaj tytuł zlecenia (--title)")
     formats = check_formats(formats)
-    lib = require_library()
+    lib = require_library() if project_dir is None else None
     brand_name = None
     if brand_dir is not None:
         brand_name = brandlib.load(brand_dir).name
     project_slug = slug(project) if project else (slug(brand_name or "") or NO_BRAND_PROJECT)
     project_slug = project_slug or NO_BRAND_PROJECT
     base = slug(title) or "zlecenie"
-    parent = lib / project_slug
+    parent = (project_output_dir(project_dir, output_folder) if project_dir is not None else lib / project_slug)
     parent.mkdir(parents=True, exist_ok=True)
     name, n = base, 1
     while (parent / name).exists():
@@ -122,15 +178,21 @@ def create(title: str, formats: List[str], project: Optional[str], brand_dir: Op
         name = f"{base}-{n}"
     job = parent / name
     job.mkdir()
-    for d in SUBDIRS:
-        (job / d).mkdir()
-    shutil.copyfile(PLUGIN_ROOT / "skills" / "graphic-designer" / "references" / "brief.md", job / "brief.md")
-    save(job, {
+    try:
+        for d in SUBDIRS:
+            (job / d).mkdir()
+        shutil.copyfile(PLUGIN_ROOT / "skills" / "graphic-designer" / "references" / "brief.md", job / "brief.md")
+        save(job, {
         "schema": 1, "slug": name, "title": title.strip(), "project": project_slug,
+        "project_dir": str(Path(project_dir).expanduser().resolve()) if project_dir else None,
         "brand": str(Path(brand_dir).resolve()) if brand_dir is not None else None,
         "formats": formats, "created": now_iso(), "stage": "brief",
         "directions": {}, "chosen": None,
-    })
+        "delivery": {"output_dir": str(job), "files": []},
+        })
+    except Exception:
+        shutil.rmtree(job, ignore_errors=True)
+        raise
     return job
 
 
@@ -232,11 +294,14 @@ def add_draft(job: Path, src: Path, direction: str, note: str, prompt: str) -> P
             break
         n += 1
     dest = drafts / (stem + src.suffix.lower())
-    shutil.copyfile(src, dest)
+    tmp = drafts / (".gd-tmp-" + stem + src.suffix.lower())
+    shutil.copyfile(src, tmp)
+    tmp.replace(dest)
     meta = {"direction": direction, "version": n, "file": dest.name, "note": note,
             "prompt": prompt, "created": now_iso()}
     (drafts / (stem + ".json")).write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n",
                                            encoding="utf-8")
+    record_file(job, dest, "draft", version=n, direction=direction, stage="directions", note=note)
     data = load(job)
     directions = data.setdefault("directions", {})
     directions[direction] = {"versions": n, "note": note}

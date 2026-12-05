@@ -6,9 +6,11 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -16,7 +18,7 @@ PLUGIN = REPO / "plugins" / "graphic-designer"
 sys.path.insert(0, str(PLUGIN / "scripts"))
 
 import designer  # noqa: E402
-from gd import jobs  # noqa: E402
+from gd import jobs, render  # noqa: E402
 from gd.common import GdError  # noqa: E402
 
 KIWI = REPO / "tests" / "fixture" / "graphic-designer" / "kiwi"
@@ -42,6 +44,9 @@ class Env(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name).resolve()
         self.addCleanup(self._tmp.cleanup)
+        old_cwd = Path.cwd()
+        os.chdir(self.tmp)
+        self.addCleanup(os.chdir, old_cwd)
         self.old_home = os.environ.get("GD_HOME")
         os.environ["GD_HOME"] = str(self.tmp / "home")
         self.addCleanup(self._restore)
@@ -89,6 +94,96 @@ class TestProcess(Env):
 
     def data(self, job):
         return json.loads((job / "job.json").read_text(encoding="utf-8"))
+
+    def test_new_project_job_is_saved_under_project_and_status_resumes_choice(self):
+        project = self.tmp / "Projekt Łódź"
+        project.mkdir()
+        shutil.copytree(KIWI / "brand", project / "brand")
+        (project / ".git").mkdir()
+        # Uruchomienie z nowego czatu poza repo korzysta z jawnie wskazanego projektu.
+        code, out = run("new", "--title", "Noc tańca", "--formats", "ig-story",
+                        "--project-dir", project)
+        self.assertEqual(code, 0, out)
+        job = job_of(out)
+        self.assertEqual(job.parent, project / "generated_images")
+        self.assertEqual(self.data(job)["delivery"]["output_dir"], str(job))
+        self.assertEqual(self.data(job)["brand"], str((project / "brand").resolve()))
+        self.draft(job, "A")
+        self.draft(job, "B")
+        self.draft(job, "C")
+        run("choose", "--job", job, "--direction", "C")
+        status = run("status", "--job", job)[1]
+        self.assertIn("kierunek: C", status)
+        data = self.data(job)
+        self.assertEqual([f["path"] for f in data["delivery"]["files"]],
+                         ["drafts/A-v1.png", "drafts/B-v1.png", "drafts/C-v1.png"])
+        self.assertEqual(data["delivery"]["files"][2]["sha256"], sha(job / "drafts" / "C-v1.png"))
+
+    def test_project_write_preflight_fails_before_job_or_generation(self):
+        project = self.tmp / "Projekt z blokadą"
+        project.mkdir()
+        with mock.patch("gd.jobs.tempfile.mkstemp", side_effect=PermissionError("odmowa")):
+            code, out = run("new", "--title", "Nie powstaje", "--formats", "ig-story",
+                            "--project-dir", project)
+        self.assertNotEqual(code, 0)
+        self.assertIn(str(project / "generated_images"), out)
+        self.assertIn("zapis", out)
+        self.assertFalse((project / "generated_images" / "nie-powstaje").exists())
+
+    def test_status_invalidates_check_when_export_changes(self):
+        job = self.new_job()
+        output = job / "final" / "ig-post.png"
+        output.write_bytes(b"checked export")
+        jobs.record_file(job, output, "export", format="ig-post", version=1)
+        data = jobs.load(job)
+        digest = sha(output)
+        data["delivery"]["files"][0].update(
+            {"verified": True, "check": {"result": "OK", "sha256": digest}})
+        jobs.save(job, data)
+        self.assertIn("eksport: sprawdzony", run("status", "--job", job)[1])
+        output.write_bytes(b"changed after check")
+        self.assertIn("eksport: wymaga kontroli", run("status", "--job", job)[1])
+
+    def test_project_output_folder_can_be_configured(self):
+        project = self.tmp / "Studio Łódź"
+        project.mkdir()
+        code, out = run("new", "--title", "Stories", "--formats", "ig-story",
+                        "--project-dir", project, "--output-folder", "prace/grafiki")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(job_of(out).parent, project / "prace" / "grafiki")
+
+    def test_current_repository_is_default_project_and_status_finds_job(self):
+        project = self.tmp / "Projekt aktywny"
+        project.mkdir()
+        (project / ".git").mkdir()
+        self.chdir(project)
+        code, out = run("new", "--title", "Stories", "--formats", "ig-story")
+        self.assertEqual(code, 0, out)
+        job = job_of(out)
+        self.assertEqual(job.parent, project / "generated_images")
+        self.assertIn(job.name, run("status", "--job", job.name)[1])
+
+    def test_failed_second_format_keeps_previous_complete_exports(self):
+        job = self.new_job(formats="ig-post,ig-square")
+        for fmt in ("ig-post", "ig-square"):
+            (job / "composition" / f"{fmt}.html").write_text("test", encoding="utf-8")
+        previous = {fmt: f"old-{fmt}".encode() for fmt in ("ig-post", "ig-square")}
+        for fmt, content in previous.items():
+            (job / "final" / f"{fmt}.png").write_bytes(content)
+
+        def screenshot(_html, output, _width, _height):
+            if output.name == "ig-square.png":
+                raise RuntimeError("render interrupted")
+            output.write_bytes(b"new-render")
+
+        built_dir = self.tmp / "built"
+        built_dir.mkdir()
+        with mock.patch.object(render, "report", return_value={}), mock.patch.object(render, "build_html", return_value=built_dir / "index.html"), \
+             mock.patch.object(render.browser, "screenshot", side_effect=screenshot):
+            with self.assertRaises(RuntimeError):
+                render.render_job(job)
+        for fmt, content in previous.items():
+            self.assertEqual((job / "final" / f"{fmt}.png").read_bytes(), content)
 
     def draft(self, job, direction="A"):
         code, out = run("draft", "--job", job, "--file", self.png, "--direction", direction,

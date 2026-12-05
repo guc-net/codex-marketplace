@@ -25,10 +25,12 @@ Napisz na przykład:
 - „Nałóż nasze logo na to zdjęcie”
 - „Wymyślmy napis do posta”
 
-Plugin zapyta, gdzie trzymać zlecenia (biblioteka), zbierze krótki brief (cel, odbiorca, teksty
-dosłownie, formaty), pokaże kilka kierunków do wyboru, a potem dopracuje wybrany. Nic nie
-publikuje i niczego nie wysyła do drukarni: na końcu dostajesz pliki i listę rzeczy do
-sprawdzenia przez człowieka.
+Plugin rozpozna projekt z bieżącego folderu lub zapyta, gdzie zapisać pracę. W projekcie tworzy
+folder `generated_images/<zlecenie>/` na szkice, warstwy i gotowe pliki; przed generowaniem
+sprawdza, czy może tam zapisać i usunąć plik próbny. Poza projektem używa ustawionej biblioteki
+zleceń. Zbiera krótki brief (cel, odbiorca, teksty dosłownie, formaty), pokaże kilka kierunków
+do wyboru, a potem dopracuje wybrany. Nic nie publikuje i niczego nie wysyła do drukarni: na
+końcu dostajesz pliki w folderze projektu i listę rzeczy do sprawdzenia przez człowieka.
 
 Biblia marki to folder `brand/` z plikiem `brand.md`, logo i fontami. Jeśli jej nie masz,
 plugin założy szkielet i poprowadzi Cię przez uzupełnienie.
