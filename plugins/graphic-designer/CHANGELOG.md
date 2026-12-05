@@ -3,6 +3,12 @@
 Najnowsza wersja na górze. Ten plik czyta plugin, kiedy mówi Ci o aktualizacji —
 pisz więc tak, żeby rozumiał to ktoś, kto nie programuje.
 
+## 0.2.2 — 2026-12-05
+
+- Otwarcie rozmowy, odczyt stanu zleceń i sprawdzenie konfiguracji nie uruchamiają Chrome.
+- Przeglądarka uruchamia się przy składaniu grafiki lub na wyraźną prośbę o próbę. Po awarii wtyczka zapamiętuje wynik i pozwala dalej pracować nad szkicami.
+- Dostępność aktualizacji można sprawdzić osobno.
+
 ## 0.2.1 — 2026-11-12
 
 - Naprawa po teście 12.11.2026: wprowadzenie „Jak pracujemy” pokazywało się jako dwa gęste akapity, bo pozycje były sklejone w jednej linii. Teraz to lista numerowana, a procedura wymaga takiego układu w każdej odpowiedzi (listy w osobnych liniach, pusta linia przed i po).
