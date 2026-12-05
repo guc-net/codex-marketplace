@@ -2,16 +2,23 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-DESIGNER = REPO / "plugins" / "graphic-designer" / "scripts" / "designer.py"
-BRAND = REPO / "tests" / "fixture" / "graphic-designer" / "kiwi" / "brand"
+SCRIPT_DIR = Path(__file__).resolve().parent
+if (SCRIPT_DIR / "designer.py").is_file():
+    DESIGNER = SCRIPT_DIR / "designer.py"
+    BRAND = SCRIPT_DIR.parent / "fixtures" / "kiwi" / "brand"
+else:
+    DESIGNER = REPO / "plugins" / "graphic-designer" / "scripts" / "designer.py"
+    BRAND = REPO / "tests" / "fixture" / "graphic-designer" / "kiwi" / "brand"
 TITLE = "Próba renderera"
 COMPOSITION = """<!doctype html>
 <html lang="pl">
@@ -31,11 +38,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("renderer", type=Path, help="ścieżka do programu renderującego")
     parser.add_argument("project", type=Path, help="nowy lokalny katalog na pliki próby")
+    parser.add_argument("--renderer-sha256", help="oczekiwany SHA-256 programu renderującego")
     args = parser.parse_args()
     project = args.project.expanduser().resolve()
     renderer = args.renderer.expanduser().absolute()
     if not renderer.is_file():
         parser.error(f"brak programu: {renderer}")
+    if args.renderer_sha256:
+        with renderer.open("rb") as source:
+            digest = hashlib.sha256()
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(block)
+        if digest.hexdigest() != args.renderer_sha256:
+            parser.error(f"SHA-256 renderera nie pasuje: {renderer}")
     project.mkdir()
     shutil.copytree(BRAND, project / "brand")
     env = {**os.environ, "GD_BROWSER": str(renderer), "GD_HOME": str(project / "settings")}
@@ -76,6 +91,14 @@ def main() -> None:
     exports = {entry["path"] for entry in delivery if entry.get("verified")}
     if exports != {"final/ig-story.png", "final/a3-print.png", "final/a3-print.pdf"}:
         raise SystemExit(f"Zapis kontroli nie obejmuje wszystkich plików: {sorted(exports)}")
+    pdf = (job / "final" / "a3-print.pdf").read_bytes()
+    box = re.search(rb"/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]", pdf)
+    expected_pt = (303 * 72 / 25.4, 426 * 72 / 25.4)
+    if (not box or any(abs(float(value) - expected) > 0.5
+                       for value, expected in zip(box.groups(), expected_pt))
+            or len(re.findall(rb"/Type\s*/Page\b", pdf)) != 1):
+        raise SystemExit("PDF powinien mieć jedną stronę A3 ze spadem 3 mm (303 × 426 mm)")
+    print("GD-03: relacja 1080 × 1920, PDF A3 ze spadem 3 mm, kierunek C i kontrola potwierdzone.")
 
 
 if __name__ == "__main__":

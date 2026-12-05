@@ -36,6 +36,21 @@ Testowana paczka mac-arm64 to
 SHA-256 pobranej paczki:
 `9ab7c86e4bee7ad5d0d6ae4eb7f23ebf82392cb404ed1e92664095bd152265e7`.
 
+## Kandydat `0.3.1-rc.1` do próby w Work
+
+Paczka wydania zawiera osobny lokalny marketplace `guc-net-gd03-test`.
+Rozpakuj ZIP i zainstaluj **Projektant grafik GD-03 (TEST)** z tego marketplace.
+W nowej rozmowie Work wybierz tę wtyczkę i podaj pełne ścieżki do rozpakowanego
+`chrome-headless-shell` i nowego folderu na próbę. Silnik jest dostępny w paczce
+Chrome for Testing powyżej. W razie pytania o uprawnienia zatwierdź jednorazowo
+wyłącznie polecenie próby. Wtyczka sprawdzi SHA-256 programu przed jego uruchomieniem.
+
+Wiersz zaczynający się od `GD-03:` potwierdza relację PNG, jednostronicowy
+PDF A3 ze spadem, wybór C i zapis kontroli. Przy błędzie zachowaj komunikat
+i odnotuj, czy pojawiło się okno awarii. Każdą próbę wykonuj w nowym katalogu.
+
+Paczka powstaje poleceniem `python3 tests/package_gd03_work.py <nowy-katalog>`.
+
 ## Kryterium przed wydaniem
 
 W ChatGPT Work trzeba potwierdzić zatwierdzoną ścieżkę uruchomienia lokalnego
