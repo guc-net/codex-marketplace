@@ -1,0 +1,52 @@
+# GD-03 — próba renderera na macOS
+
+## Wynik próby
+
+Na Macu arm64 z macOS 27.2.1 i Pythonem 3.14.6 wtyczka wykonała pomiar,
+podgląd, eksport i kontrolę przez `chrome-headless-shell` 158.0.8127.107
+z [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/).
+W lokalnym procesie z pełnym dostępem renderer przeszedł 30 testów
+`test_gd_render.py` i 22 kontrole próbnego zlecenia. W osobnym procesie
+`status` odtworzył kierunek C i potwierdził kontrolę plików w `generated_images/`.
+
+Relacja 1080 × 1920, jej podgląd ze strefami bezpiecznymi, PNG A3 i raster
+PDF A3 miały po 0 różniących się pikseli względem Chrome 158.0.8127.108.
+PDF ma jedną stronę 858,96 × 1207,92 pt (ok. 303 × 426 mm, A3 z 3 mm
+spadu na stronę), a tło dochodzi do krawędzi. Tekst „Zażółć gęślą jaźń”
+odczytał się poprawnie. Oba silniki użyły takiego samego rozmiaru strony i
+zachowały dotychczasowy układ pól PDF.
+
+Bezpośrednia próba powłoki w profilu CLI `workspace-write` (Seatbelt) zakończyła
+się sygnałem SIGTRAP i utworzyła raport awarii. W tym samym profilu wtyczka
+zapisała trzy szkice i wybór C, a przy próbie renderera zgłosiła `unavailable`
+przed uruchomieniem silnika.
+
+## Powtórzenie
+
+Skrypt wskazuje renderer za pomocą istniejącego `GD_BROWSER`, uruchamia
+polecenia wtyczki i zapisuje wynik w nowym katalogu projektu. Próbne materiały
+pochodzą z testowej biblii marki.
+
+```sh
+python3 tests/smoke_gd_macos_renderer.py /ścieżka/do/chrome-headless-shell '/ścieżka/do/nowego projektu'
+```
+
+Testowana paczka mac-arm64 to
+[`chrome-headless-shell-mac-arm64.zip`](https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/mac-arm64/chrome-headless-shell-mac-arm64.zip).
+SHA-256 pobranej paczki:
+`9ab7c86e4bee7ad5d0d6ae4eb7f23ebf82392cb404ed1e92664095bd152265e7`.
+
+## Kryterium przed wydaniem
+
+W ChatGPT Work trzeba potwierdzić zatwierdzoną ścieżkę uruchomienia lokalnego
+procesu z przypiętą wersją renderera. Kandydat wykorzystuje wspólne operacje
+pomiaru, PNG i PDF oraz obecne zabezpieczenia Chromium i kompozycji.
+Docelowy proces powinien przyjmować tylko kompozycję i zweryfikowane zasoby
+projektu. Gdy ścieżka jest niedostępna, praca nad szkicem pozostaje dostępna,
+a eksport kończy się komunikatem. Zwykły Chrome nie powinien być automatycznym
+zastępstwem.
+
+Próbę eksportu i kontroli PNG oraz PDF trzeba powtórzyć w pięciu nowych
+rozmowach w aplikacji z normalnym profilem uprawnień. Wynikiem odbioru jest
+poprawny eksport w projekcie i brak nowych raportów awarii w tych próbach.
+Wyniki z lokalnego procesu i profilu CLI nie potwierdzają tego kryterium.
