@@ -17,14 +17,16 @@ description: Wykonaj jednorazową próbę eksportu GD-03 na macOS z przypiętym 
 ---
 
 Użyj tego testu na Macu z Apple Silicon. Uruchom `python3 <folder-pluginu>/scripts/designer.py version`.
-Następnie uruchom jedno polecenie z testem, ze wskazanym przez użytkownika rendererem i nowym katalogiem projektu.
+Wybierz nowy podkatalog w zapisowalnym projekcie otwartym w tej rozmowie Work, np. `./gd03-proba-01`.
+Ścieżka do renderera może leżeć poza bieżącym projektem.
 Do `GD03` podstaw pełną ścieżkę do `scripts/smoke_gd_macos_renderer.py` tej wersji testowej.
 
 ```sh
 python3 GD03 "/pełna/ścieżka/do/chrome-headless-shell" "/pełna/ścieżka/do/nowego projektu" --renderer-sha256 6eb299c93fa56dadeb201176422b8acd3c48e26e68a42e123cec2ba8bf320285
 ```
 
-Jeśli Work wymaga rozszerzenia uprawnień do wykonania tej próby, poproś w aplikacji o jednorazową zgodę na dokładnie to polecenie. Jeżeli zgodę odrzucono lub nie jest dostępna, pokaż komunikat i zakończ próbę. Zachowaj bieżący tryb uprawnień rozmowy i ustawienia wtyczki. Używaj wyłącznie podanej wersji chrome-headless-shell. Próbne pliki już są w paczce.
+W profilu bez jednorazowych zgód uruchom polecenie z `--prepare-only`. Sprawdzi zapis szkiców i odtworzenie kierunku C.
+Jeśli profil obsługuje jednorazowe zgody, możesz poprosić o jednorazową zgodę na pełną próbę. Po odmowie podaj powód i zakończ. Zachowaj bieżący tryb uprawnień i ustawienia wtyczki. Używaj wyłącznie podanego chrome-headless-shell. Próbne pliki są w paczce.
 
 Podaj wersję wtyczki, wersję renderera, wynik kontroli lub dokładny błąd oraz ścieżki zapisanych PNG i PDF. Wynik kończy się wierszem zaczynającym się od `GD-03:`. O ewentualnym oknie awarii może poinformować osoba wykonująca próbę.
 """

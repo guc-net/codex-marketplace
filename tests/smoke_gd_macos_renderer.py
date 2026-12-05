@@ -39,6 +39,7 @@ def main() -> None:
     parser.add_argument("renderer", type=Path, help="ścieżka do programu renderującego")
     parser.add_argument("project", type=Path, help="nowy lokalny katalog na pliki próby")
     parser.add_argument("--renderer-sha256", help="oczekiwany SHA-256 programu renderującego")
+    parser.add_argument("--prepare-only", action="store_true", help="zapisz i sprawdź szkice bez eksportu")
     args = parser.parse_args()
     project = args.project.expanduser().resolve()
     renderer = args.renderer.expanduser().absolute()
@@ -51,8 +52,15 @@ def main() -> None:
                 digest.update(block)
         if digest.hexdigest() != args.renderer_sha256:
             parser.error(f"SHA-256 renderera nie pasuje: {renderer}")
-    project.mkdir()
-    shutil.copytree(BRAND, project / "brand")
+    try:
+        project.mkdir()
+        shutil.copytree(BRAND, project / "brand")
+    except FileExistsError:
+        parser.exit(1, f"GD-03: katalog już istnieje: {project}. Wybierz nowy podkatalog projektu.\n")
+    except PermissionError:
+        parser.exit(1, f"GD-03: brak zapisu w {project}. Wybierz podkatalog projektu otwartego w Work.\n")
+    except OSError as error:
+        parser.exit(1, f"GD-03: nie udało się przygotować projektu {project}: {error}\n")
     env = {**os.environ, "GD_BROWSER": str(renderer), "GD_HOME": str(project / "settings")}
     env.pop("GD_BROWSER_TRY", None)
 
@@ -65,7 +73,7 @@ def main() -> None:
         return result.stdout
 
     print(f"Renderer: {renderer}\nProfil: {env.get('CODEX_SANDBOX', 'brak znacznika')}", flush=True)
-    run("doctor")
+    run("env")
     run("new", "--title", TITLE, "--project-dir", str(project), "--formats", "ig-story,a3-print")
     job = project / "generated_images" / "proba-renderera"
     job_arg = str(job)
@@ -79,6 +87,11 @@ def main() -> None:
     for fmt, title_size in (("ig-story", "86"), ("a3-print", "286")):
         html = COMPOSITION.replace("TITLE_SIZE", title_size)
         (job / "composition" / f"{fmt}.html").write_text(html, encoding="utf-8")
+    if args.prepare_only:
+        if "kierunek: C" not in run("status", "--job", job_arg):
+            raise SystemExit("GD-03: po wznowieniu status nie potwierdził kierunku C")
+        print(f"GD-03: zapis i wznowienie potwierdzone w {job}. Eksport pominięty w tej próbie.")
+        return
     run("env", "--test-renderer")
     subprocess.run([str(renderer), "--version"], env=env, check=True)
     run("render", "--job", job_arg, "--format", "ig-story", "--preview")

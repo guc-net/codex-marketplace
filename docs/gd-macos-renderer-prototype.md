@@ -51,6 +51,23 @@ i odnotuj, czy pojawiło się okno awarii. Każdą próbę wykonuj w nowym katal
 
 Paczka powstaje poleceniem `python3 tests/package_gd03_work.py <nowy-katalog>`.
 
+## Wynik pierwszej próby w Work
+
+W Work potwierdzono wersję `0.3.1-rc.1` i SHA-256 renderera. Katalog wynikowy
+podano obok plików paczki, poza projektem otwartym w rozmowie. Zapis zakończył
+się błędem `Operation not permitted`, a profil odrzucił wniosek o jednorazową
+zgodę. Renderer nie wystartował i próba nie sprawdziła eksportu.
+
+Skrypt obsługuje teraz `--prepare-only`. W profilu CLI `workspace-write`
+zapisano w bieżącym projekcie A/B/C i odczytano wybór C bez uruchomienia
+silnika. Wskazanie katalogu obok projektu zwróciło komunikat o braku zapisu
+z pełną ścieżką.
+
+Minimalna próba `WKWebView` na tym samym Macu lokalnie odczytała tekst i
+utworzyła zrzut oraz PDF. W profilu CLI `workspace-write` WebKit zgłosił
+odmowę dostępu do usług macOS, a nawigacja nie zakończyła się w limicie 12
+sekund. Ta próba nie potwierdziła WebKit jako renderera dla tego profilu.
+
 ## Kryterium przed wydaniem
 
 W ChatGPT Work trzeba potwierdzić zatwierdzoną ścieżkę uruchomienia lokalnego
