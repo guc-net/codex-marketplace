@@ -90,40 +90,34 @@ Uwaga: jeśli w środowisku ustawiony jest klucz `OPENAI_API_KEY`, Codex może l
 cennika API (za każdy obraz), a nie z abonamentu. Polecenie `env` ostrzega o tym. Nie ustawiaj
 klucza, jeśli chcesz zostać przy abonamencie.
 
-## Piaskownica Codexa
+## Diagnostyka renderera na macOS i Windows
 
-Codex uruchamia polecenia w piaskownicy, która ogranicza dostęp do sieci, do plików i do
-niektórych programów. Przeglądarka Chrome w piaskownicy czasem nie startuje i kończy się
-awarią.
+Start wtyczki, `doctor`, `env` i `status` działają bez startowania Chrome lub Edge. Polecenia
+`doctor` i `env` odczytują stan renderera:
 
-**Dlaczego tak jest na Macu (sprawdzone 11.11.2026).** Piaskownica Codexa na macOS blokuje
-programom dostęp do usług systemu, z których Chrome korzysta zaraz po starcie: do usługi okien,
-do uruchamiania programów i do kontroli uprawnień. Dziennik odmów piaskownicy pokazuje te odmowy,
-a Chrome kończy się awarią. Żaden przełącznik Chrome (także wyłączenie jego własnej piaskownicy)
-tego nie naprawia, bo to system odmawia, a nie Chrome. Poza piaskownicą Chrome działa
-normalnie, więc jedyne wyjście to uruchamiać go poza nią: za jednorazową zgodą albo dzięki
-konfiguracji opisanej niżej. Wbudowana przeglądarka aplikacji tu nie pomoże: w naszych próbach
-z 11.11.2026 blokowała adresy `file://` i zapisywała tylko JPEG (w Twojej wersji aplikacji może to
-wyglądać inaczej). Wtedy `env` pokazuje `BROWSER-TEST: FAILED`, a `render` zwraca komunikat
-zaczynający się od `SANDBOX?:`.
+| Stan | Znaczenie |
+| --- | --- |
+| `untested` | W tej konfiguracji brakuje wyniku próby. |
+| `ready` | W tym trybie udał się pomiar kompozycji i zapis grafiki. |
+| `unavailable` | Brak przeglądarki albo wykryto ograniczenie blokujące próbę. |
+| `failed` | Jest zapamiętany błąd uruchomienia lub jawnej próby. |
 
-Na Macu przeglądarka w piaskownicy kończy się awarią, a system pokazuje okienko „Google Chrome
-quit unexpectedly”. Plugin wie o tym i w piaskownicy w ogóle jej nie uruchamia: `env` pokazuje
-wtedy `BROWSER-TEST: SKIPPED`. Jeśli okienko mimo to się pojawi, kliknij „Ignore”.
+Pierwszy eksport mierzy rzeczywistą kompozycję i zapisuje grafikę. Samą próbę pomiaru i zapisu
+PNG uruchamia `env --test-renderer`. Użyj tej samej ścieżki i trybu, co przy eksporcie, np. pliku
+startowego skonfigurowanego w Codexie. Jeśli `doctor` zgłasza, że plik startowy jest
+nieaktualny, uaktualnisz go w procedurze konfiguracji. Na Windows użyj `py -3 DESIGNER env --test-renderer`
+(ewentualnie `python` zamiast `py -3`).
 
-To nie jest błąd Twojej marki ani grafiki. Plugin poprosi Cię o **jednorazową zgodę** na
-uruchomienie polecenia poza piaskownicą (okno zgody w aplikacji). Możesz też uruchomić
-aplikację z szerszymi uprawnieniami. Po zgodzie Chrome działa (sprawdzone 11.11.2026 w aplikacji Codex na Macu): składa poprawny plik
-PNG. Komunikaty w wyniku polecenia o `CVDisplayLink` i „Trying to load the allocator multiple
-times” to nieszkodliwy szum. Jeśli okno zgody pozwala zapamiętać decyzję dla takich poleceń,
-możesz z tego skorzystać. Nie eksportuj grafiki przez wbudowaną przeglądarkę aplikacji: w naszych
-próbach blokowała adresy `file://`. Bez zgody plugin nie złoży ani nie sprawdzi grafiki; może
-tylko proponować kierunki i szkice. Podobnie pyta o zgodę na dostęp do sieci (sprawdzenie
-aktualizacji) i na zapis w Twojej bibliotece grafik.
+Brak `CODEX_SANDBOX` oznacza nieznany kontekst. Przy `CODEX_SANDBOX=seatbelt` wtyczka wstrzymuje
+próbę. W testach na Macu z 11.11.2026 Chrome nie mógł wtedy połączyć się z usługami systemu,
+w tym z usługą okien. Odczyt reguł Codexa potwierdza konfigurację. Gotowość potwierdza własny
+wynik renderera w danym trybie. Wbudowana przeglądarka aplikacji w tych próbach blokowała
+adresy `file://`.
 
-Gdyby plugin mimo uruchomienia poza piaskownicą nadal pisał `SANDBOX?:` albo `SKIPPED` (błędnie
-uznał, że jest w piaskownicy), poproś agenta, żeby powtórzył polecenie z `GD_BROWSER_TRY=1` na
-początku. To wymusza próbę uruchomienia przeglądarki.
+Wynik zapisuje się w `~/.graphic-designer/renderer/` (albo pod `GD_HOME`). Uwzględnia położenie
+i wersję pliku przeglądarki oraz tryb uruchomienia. Po awarii inny projekt korzysta z tego samego
+wyniku. Następną próbę umożliwia zmiana konfiguracji lub jawna diagnostyka. Gdy środowisko odmawia
+zgody na uruchomienie poza piaskownicą, możesz dalej otwierać zlecenia i pracować nad szkicami.
 
 ## Co robi konfiguracja i jak ją cofnąć
 
@@ -206,6 +200,6 @@ więc na razie nie obiecujemy. Gdy to zbadamy, zapiszemy wynik tutaj.
 
 ## Aktualizacje
 
-Plugin raz dziennie sprawdza (`update-check`), czy jest nowsza wersja, i mówi, co się zmieniło.
+Sprawdź dostępność nowej wersji osobno poleceniem `update-check`. Wynik jest zapamiętywany na dany dzień.
 Ręcznie: `codex plugin marketplace upgrade guc-net`, potem nowa rozmowa. Historię zmian
 czytasz w `plugins/graphic-designer/CHANGELOG.md`.

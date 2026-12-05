@@ -208,6 +208,13 @@ class LauncherProcess(Sandboxed):
         self.assertIn(str(root / "scripts" / "designer.py"), out)
         self.assertTrue(out.strip().endswith("render --job a"), out)
 
+    def test_passes_the_launcher_path_for_renderer_diagnostics(self):
+        root = self.fake_plugin("0.2.0")
+        put(root / "scripts" / "designer.py", 'import os\nprint(os.environ["GD_LAUNCHER_PATH"])\n')
+        code, out, err = self.start("doctor")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(Path(out.strip()), self.launcher.resolve())
+
     def test_exit_code_is_passed_through(self):
         self.fake_plugin("0.2.0")
         code, _, _ = self.start("x", FAKE_EXIT="3")
@@ -675,7 +682,6 @@ def fake_codex(directory, stdout, code=0, record=None):
     return script
 
 
-FAKE_CHROME = Path("/fake/Chrome")
 ALLOW_JSON = '{"matchedRules":[{"prefixRuleMatch":{"decision":"allow"}}],"decision":"allow"}'
 NO_MATCH_JSON = '{"matchedRules":[]}'
 
@@ -686,13 +692,13 @@ class DoctorCase(Sandboxed):
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
         os.environ["PATH"] = str(self.bin)  # bez prawdziwego codex
+        self.chrome = self.tmp / "Chrome"
+        put(self.chrome, "atrapa")
         patches = [mock.patch.object(onboard, "is_mac", return_value=True),
-                   mock.patch.object(browser, "find", return_value=FAKE_CHROME),
-                   mock.patch.object(browser, "smoke_test", return_value="BROWSER-TEST: OK")]
+                   mock.patch.object(browser, "find", return_value=self.chrome)]
         self.mocks = [p.start() for p in patches]
         for p in patches:
             self.addCleanup(p.stop)
-        self.smoke = self.mocks[2]
 
     def doctor(self):
         code, out = run("doctor")
@@ -784,35 +790,12 @@ class DoctorCase(Sandboxed):
         os.replace(self.rules_file, self.rules_file.parent / "inne.rules")
         self.assertTrue(self.find(self.doctor(), "reguły").startswith("OK:"))
 
-    def test_sandbox_skips_the_browser_test_like_env(self):
-        os.environ["CODEX_SANDBOX"] = "seatbelt"
-        with mock.patch.object(browser, "in_codex_sandbox", return_value=True):
-            lines = self.doctor()
-        self.smoke.assert_not_called()
-        line = self.find(lines, "próbny start")
-        self.assertTrue(line.startswith("INFO:"), line)
-        self.assertIn("pominięty", line)
-        self.assertIn("seatbelt", self.find(lines, "CODEX_SANDBOX"))
-
-    def test_browser_test_ok(self):
-        line = self.find(self.doctor(), "próbny start")
-        self.assertTrue(line.startswith("OK:"), line)
-
-    def test_browser_test_failed_is_a_todo(self):
-        self.smoke.return_value = "BROWSER-TEST: FAILED (kod 134) — SANDBOX?: coś"
-        line = self.find(self.doctor(), "próbny start")
-        self.assertTrue(line.startswith("TODO:"), line)
-        self.assertEqual(line.count("Następny krok:"), 1)
-
-    def test_no_browser_is_a_todo_and_skips_the_browser_test(self):
-        self.mocks[1].side_effect = GdError("NO BROWSER: nie znalazłem przeglądarki. zainstaluj Chrome")
+    def test_rules_configured_does_not_mean_that_renderer_is_ready(self):
+        self.prepare_all()
         lines = self.doctor()
-        self.assertTrue(self.find(lines, "przeglądarki").startswith("TODO:"))
-        self.smoke.assert_not_called()
-
-    def test_browser_found_is_ok_with_path(self):
-        line = self.find(self.doctor(), str(FAKE_CHROME))
-        self.assertTrue(line.startswith("OK:"), line)
+        self.assertTrue(self.find(lines, "reguły").startswith("OK:"))
+        renderer = self.find(lines, "RENDERER: untested")
+        self.assertIn(str(self.chrome), renderer)
 
     def test_python_version_lines(self):
         self.assertTrue(onboard.python_line((3, 13, 1)).startswith("OK:"))
@@ -830,6 +813,7 @@ class DoctorCase(Sandboxed):
     def test_codex_sandbox_not_set(self):
         line = self.find(self.doctor(), "CODEX_SANDBOX")
         self.assertTrue(line.startswith("INFO:"), line)
+        self.assertIn("kontekst uruchomienia jest nieznany", line.lower())
 
     def test_library_ok_when_set(self):
         run("library", "--set", self.tmp / "grafiki")
@@ -850,17 +834,6 @@ class DoctorCase(Sandboxed):
     def test_command_form_without_launcher_uses_the_plugin_script(self):
         line = self.find(self.doctor(), "Polecenie do uruchamiania")
         self.assertIn(str(PLUGIN / "scripts" / "designer.py"), line)
-
-    def test_browser_failure_hint_depends_on_the_sandbox(self):
-        self.smoke.return_value = "BROWSER-TEST: FAILED (kod 134) — coś"
-        plain = self.find(self.doctor(), "próbny start")
-        self.assertIn("sprawdź, czy przeglądarka uruchamia się ręcznie", plain)
-        self.assertNotIn("poza piaskownicą", plain)
-        os.environ["CODEX_SANDBOX"] = "seatbelt"
-        os.environ["GD_BROWSER_TRY"] = "1"  # wymuszona próba także w piaskownicy
-        sandboxed = self.find(self.doctor(), "próbny start")
-        self.assertIn("poza piaskownicą", sandboxed)
-        self.assertEqual(sandboxed.count("Następny krok:"), 1)
 
     # --- przeniesienie stałego skryptu (przegląd 0.2.0, I1) -------------------------------
 

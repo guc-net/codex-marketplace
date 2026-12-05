@@ -23,7 +23,7 @@ Potem uruchom ponownie aplikację ChatGPT i zacznij nową rozmowę w Codexie.
 
 ## Aktualizacja
 
-Plugin sam mówi na początku rozmowy, że jest nowa wersja, i pyta, czy zaktualizować.
+Sprawdzanie aktualizacji graphic-designer jest osobną czynnością. Plugin komiks informuje o nowej wersji na początku rozmowy.
 Ręcznie:
 
 ```

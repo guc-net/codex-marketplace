@@ -43,10 +43,10 @@ zaproponuj trzy kierunki i zatrzymaj się.
 Każdy obraz z generatora użyty w kompozycji ma przejść przez `draft` i po akceptacji zostać
 zamrożony przez `freeze`; nie kopiuj go do `layers/` ręcznie (wtedy `check` zgłosi, że
 warstwa użyta w kompozycji nie jest zamrożona). Osoba nie zobaczy „finału” bez `check` z wynikiem `OK`. Jeśli `render` albo
-`check` nie działa (np. przeglądarka nie startuje w piaskownicy: wynik z `SANDBOX?:`),
-poproś o jednorazową zgodę na uruchomienie poza piaskownicą; nie składaj grafiki innym
-narzędziem. Przy odmowie zgody nie ma pliku ostatecznego: pokazujesz tylko kierunki i szkice
-i mówisz wprost, że bez zgody nie złożysz ani nie sprawdzisz grafiki. Po pokazie złożonej
+`check` zgłosi awarię, podaj rodzaj błędu i jeden następny krok. Skorzystaj z procedury
+„Diagnostyka i aktualizacje na żądanie” w **graphic-designer**. Zgodę na uruchomienie
+poza piaskownicą możesz zaproponować raz, gdy jest dostępna i potrzebna. Przy odmowie zgody nie ma pliku ostatecznego. Pokaż kierunki i szkice i wróć do eksportu po zmianie konfiguracji
+albo na wyraźną prośbę o diagnostykę. Po pokazie złożonej
 grafiki wypisz listę „do sprawdzenia przez człowieka”.
 
 ## Kto co robi: generator a składanie

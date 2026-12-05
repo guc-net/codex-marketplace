@@ -1,15 +1,20 @@
 """Przeglądarka bez okna: wyszukiwanie, zrzut ekranu, DOM po skryptach, PDF."""
 from __future__ import annotations
 
+import hashlib
+import json
 import os
+import plistlib
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
-from typing import List
+from typing import Callable, List
 
 from . import png
-from .common import GdError
+from .common import GdError, gd_home
 
 TIMEOUT = 120
 VIRTUAL_TIME_MS = 5000
@@ -59,55 +64,147 @@ def find() -> Path:
     raise GdError(f"NO BROWSER: nie znalazłem przeglądarki. {_HINT}")
 
 
-# Wywrotka przeglądarki: sygnały ILL (4), TRAP (5), ABRT (6), BUS (10), SEGV (11). Python widzi je
-# jako kody ujemne, powłoka jako 128 + numer sygnału. KILL (-9, np. brak pamięci) i TERM (-15)
-# oraz zwykłe kody błędu (1, 2) to nie ślad piaskownicy.
-_CRASH_CODES = (-4, -5, -6, -10, -11, 132, 133, 134, 138, 139)
-
-SANDBOX_HINT = ("SANDBOX?: przeglądarka wywróciła się zaraz po starcie. Najpewniej piaskownica "
-                "Codexa nie pozwala jej uruchomić. Poproś osobę o jednorazową zgodę i uruchom to "
-                "samo polecenie jeszcze raz poza piaskownicą. Nie zastępuj składania innym "
-                "narzędziem.")
-
-
-BLOCKED_HINT = ("SANDBOX?: wykryłem piaskownicę Codexa na macOS (CODEX_SANDBOX=seatbelt), w której "
-                "Chrome się wywraca, więc go tu nie uruchamiam. Poproś osobę o jednorazową zgodę i "
-                "uruchom to samo polecenie jeszcze raz poza piaskownicą. Próbę w piaskownicy wymusisz "
-                "zmienną GD_BROWSER_TRY=1. Nie zastępuj składania innym narzędziem.")
-
-SKIPPED_LINE = ("BROWSER-TEST: SKIPPED (piaskownica Codexa na macOS: Chrome się tu wywraca, a system "
-                "pokazuje okno „Google Chrome quit unexpectedly”). Uruchom `env` poza piaskownicą.")
+NEXT_TEST = ("Następny krok: po zmianie konfiguracji ponów eksport albo uruchom jawnie "
+             "`env --test-renderer`.")
+BLOCKED_HINT = ("wykryto CODEX_SANDBOX=seatbelt; uruchomienie renderera jest wstrzymane. "
+                "Następny krok: użyj zatwierdzonej ścieżki eksportu, jeśli jest dostępna.")
 
 
 def in_codex_sandbox() -> bool:
-    """Piaskownica Codexa na macOS (Seatbelt), chyba że wymuszono próbę zmienną GD_BROWSER_TRY."""
+    """Rozpoznaj zadeklarowany Seatbelt. Brak znacznika pozostawia kontekst nieznany."""
     return os.environ.get("CODEX_SANDBOX") == "seatbelt" and not os.environ.get("GD_BROWSER_TRY")
-
-
-class BrowserExit(GdError):
-    """Przeglądarka zakończyła się błędem; `code` to jej kod wyjścia."""
-
-    def __init__(self, message: str, code: int):
-        super().__init__(message)
-        self.code = code
-
-
-def is_crash(code: int) -> bool:
-    return code in _CRASH_CODES
 
 
 def _is_root() -> bool:
     return hasattr(os, "geteuid") and os.geteuid() == 0
 
 
-def _exec(target: str, extra: List[str], w: int, h: int, capture_stdout: bool = False,
-          timeout: int = TIMEOUT) -> str:
-    exe = find()
-    if in_codex_sandbox():
-        raise GdError(BLOCKED_HINT)
-    profile = tempfile.mkdtemp(prefix="gd-profile-")
+def _identity(exe: Path) -> dict:
+    """Rozpoznaj plik i wersję bez uruchamiania przeglądarki."""
+    command = str(exe.absolute())
+    exe = exe.resolve()
+    stat = exe.stat()
+    version = None
+    if exe.parent.name == "MacOS":
+        try:
+            with (exe.parent.parent / "Info.plist").open("rb") as plist:
+                version = plistlib.load(plist).get("CFBundleShortVersionString")
+        except (OSError, ValueError, AttributeError, plistlib.InvalidFileException):
+            pass
+    return {"path": str(exe), "command": command, "version": version,
+            "size": stat.st_size, "mtime_ns": stat.st_mtime_ns,
+            "platform": sys.platform, "sandbox": os.environ.get("CODEX_SANDBOX") or "unknown",
+            "codex": bool(os.environ.get("CODEX_THREAD_ID")), "launcher": os.environ.get("GD_LAUNCHER_PATH"),
+            "forced": bool(os.environ.get("GD_BROWSER_TRY")), "root": _is_root()}
+
+
+def _state_path(identity: dict) -> Path:
+    key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode("ascii")).hexdigest()
+    return gd_home() / "renderer" / f"{key}.json"
+
+
+def _read_state(identity: dict) -> dict:
     try:
-        cmd = [str(exe), "--headless", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
+        data = json.loads(_state_path(identity).read_text(encoding="utf-8"))
+        if (isinstance(data, dict) and data.get("state") in ("ready", "failed")
+                and isinstance(data.get("detail"), str)):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {"state": "untested"}
+
+
+def _write_state(identity: dict, state: str, detail: str = "") -> bool:
+    path = _state_path(identity)
+    tmp = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent, encoding="utf-8", mode="w", delete=False) as f:
+            tmp = Path(f.name)
+            json.dump({"renderer": identity, "state": state, "detail": detail}, f, ensure_ascii=False)
+        tmp.replace(path)
+        return True
+    except OSError:
+        return False
+    finally:
+        if tmp is not None:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def renderer_state() -> tuple[str, str]:
+    """Stan konfiguracji i zapamiętany wynik. Sam odczyt niczego nie uruchamia."""
+    try:
+        exe = find()
+        identity = _identity(exe)
+    except (GdError, OSError) as e:
+        return "unavailable", str(e)
+    if in_codex_sandbox():
+        return "unavailable", BLOCKED_HINT
+    result = _read_state(identity)
+    detail = result["detail"] if result["state"] == "failed" else f"przeglądarka {exe}"
+    return result["state"], detail
+
+
+def renderer_identity() -> dict:
+    try:
+        return _identity(find())
+    except (GdError, OSError) as e:
+        raise GdError(f"RENDERER: unavailable — {e}") from e
+
+
+def record_ready(identity: dict) -> None:
+    try:
+        if identity == renderer_identity():
+            _write_state(identity, "ready")
+    except GdError:
+        pass
+
+
+def failure_message(detail: str) -> str:
+    return f"RENDERER: failed — {detail}. {NEXT_TEST}"
+
+
+def _exit_detail(code: int, stderr: str) -> str:
+    # Na Windows kody procesu nie są sygnałami POSIX.
+    if os.name == "posix":
+        number = -code if code < 0 else code - 128
+        try:
+            name = signal.Signals(number).name
+        except ValueError:
+            pass
+        else:
+            return f"przeglądarka zakończyła się sygnałem {name} (kod {code})"
+    detail = " ".join(stderr.split())[-240:]
+    shown = f"0x{code:08X}" if os.name == "nt" and code >= 0x80000000 else str(code)
+    return f"przeglądarka zakończyła się kodem {shown}" + (f" ({detail})" if detail else "")
+
+
+def _record_failure(identity: dict, detail: str) -> GdError:
+    detail = " ".join(detail.split())[:350].rstrip(". ")
+    message = failure_message(detail)
+    if not _write_state(identity, "failed", detail):
+        message += " Zapis wyniku diagnostyki jest niedostępny."
+    return GdError(message)
+
+
+def _exec(target: str, extra: List[str], w: int, h: int, capture_stdout: bool = False,
+          retry: bool = False, timeout: int = TIMEOUT) -> str:
+    identity = renderer_identity()
+    if in_codex_sandbox():
+        raise GdError(f"RENDERER: unavailable — {BLOCKED_HINT}")
+    if not retry:
+        previous = _read_state(identity)
+        if previous["state"] == "failed":
+            raise GdError(failure_message(previous["detail"]))
+    try:
+        profile = tempfile.mkdtemp(prefix="gd-profile-")
+    except OSError as e:
+        raise GdError(f"nie mogę utworzyć tymczasowego profilu przeglądarki: {e}") from e
+    try:
+        cmd = [identity["command"], "--headless", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
                "--no-default-browser-check", f"--user-data-dir={profile}",
                f"--window-size={w},{h}", f"--virtual-time-budget={VIRTUAL_TIME_MS}",
                "--default-background-color=00000000"] + HARDEN_FLAGS
@@ -119,49 +216,54 @@ def _exec(target: str, extra: List[str], w: int, h: int, capture_stdout: bool = 
         try:
             proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
         except subprocess.TimeoutExpired:
-            raise GdError(f"przeglądarka nie skończyła w {timeout} s i została przerwana")
+            detail = f"przeglądarka nie skończyła w {timeout} s i została przerwana"
         except OSError as e:
-            raise GdError(f"nie mogę uruchomić przeglądarki {exe}: {e}")
-        stderr = proc.stderr.decode("utf-8", "replace")
-        stderr = "\n".join(l for l in stderr.splitlines()
-                           if "Trying to load the allocator" not in l)
-        _run.last_stderr = stderr  # type: ignore[attr-defined]
-        if proc.returncode != 0:
-            msg = f"przeglądarka zakończyła się kodem {proc.returncode}: {stderr[-600:]}"
-            if is_crash(proc.returncode):
-                msg = f"{SANDBOX_HINT} {msg}"
-            raise BrowserExit(msg, proc.returncode)
-        return proc.stdout.decode("utf-8", "replace") if capture_stdout else ""
+            detail = f"nie mogę uruchomić przeglądarki {identity['path']}: {e}"
+        else:
+            stderr = proc.stderr.decode("utf-8", "replace")
+            stderr = "\n".join(line for line in stderr.splitlines()
+                               if "Trying to load the allocator" not in line)
+            _run.last_stderr = stderr  # type: ignore[attr-defined]
+            if proc.returncode == 0:
+                return proc.stdout.decode("utf-8", "replace") if capture_stdout else ""
+            detail = _exit_detail(proc.returncode, stderr)
     finally:
         shutil.rmtree(profile, ignore_errors=True)
+    if retry:
+        raise GdError(detail)
+    raise _record_failure(identity, detail)
 
 
-def _run(html: Path, extra: List[str], w: int, h: int, capture_stdout: bool = False) -> str:
-    return _exec(Path(html).resolve().as_uri(), extra, w, h, capture_stdout)
+def _run(html: Path, extra: List[str], w: int, h: int, capture_stdout: bool = False,
+         retry: bool = False) -> str:
+    return _exec(Path(html).resolve().as_uri(), extra, w, h, capture_stdout,
+                 retry=retry, timeout=30 if retry else TIMEOUT)
 
 
-def smoke_test(timeout: int = 30) -> str:
-    """Raz uruchamia znalezioną przeglądarkę na pustej stronie. Zwraca linię `BROWSER-TEST: …`."""
+def test_renderer(probe: Callable[[], None]) -> None:
+    """Jawnie ponów próbę i zapisz wynik znanej kompozycji testowej."""
+    identity = renderer_identity()
     if in_codex_sandbox():
-        return SKIPPED_LINE + "\n" + BLOCKED_HINT
+        raise GdError(f"RENDERER: unavailable — {BLOCKED_HINT}")
     try:
-        _exec("about:blank", ["--dump-dom"], 400, 300, capture_stdout=True, timeout=timeout)
-    except BrowserExit as e:
-        return f"BROWSER-TEST: FAILED (kod {e.code}) — {e}"
+        probe()
+        if identity != renderer_identity():
+            raise GdError("wersja lub konfiguracja renderera zmieniła się w trakcie próby")
     except (GdError, OSError) as e:
-        return f"BROWSER-TEST: FAILED — {e}"
-    return "BROWSER-TEST: OK"
+        raise _record_failure(identity, str(e)) from e
+    if not _write_state(identity, "ready"):
+        raise GdError("próba renderera przeszła, ale zapis wyniku diagnostyki jest niedostępny")
 
 
 def _tail() -> str:
     return getattr(_run, "last_stderr", "")[-600:]
 
 
-def screenshot(html: Path, out: Path, w: int, h: int) -> None:
+def screenshot(html: Path, out: Path, w: int, h: int, *, retry: bool = False) -> None:
     tmp = Path(tempfile.mkdtemp(prefix="gd-shot-"))
     try:
         shot = tmp / "shot.png"
-        _run(html, [f"--screenshot={shot}"], w, h)
+        _run(html, [f"--screenshot={shot}"], w, h, retry=retry)
         if not shot.is_file():
             raise GdError(f"przeglądarka nie zapisała zrzutu. {_tail()}")
         got = png.size(shot)
@@ -173,8 +275,8 @@ def screenshot(html: Path, out: Path, w: int, h: int) -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def dump_dom(html: Path, w: int, h: int) -> str:
-    return _run(html, ["--dump-dom"], w, h, capture_stdout=True)
+def dump_dom(html: Path, w: int, h: int, *, retry: bool = False) -> str:
+    return _run(html, ["--dump-dom"], w, h, capture_stdout=True, retry=retry)
 
 
 def pdf(html: Path, out: Path, w: int, h: int) -> None:

@@ -325,31 +325,10 @@ def python_line(version: Tuple[int, ...]) -> str:
 
 
 def browser_lines() -> List[str]:
-    try:
-        exe = browser.find()
-    except GdError as e:
-        detail = str(e).replace("NO BROWSER: ", "", 1).split(". ")[0]
-        return [_todo(f"przeglądarka nie jest dostępna ({detail})",
-                      "zainstaluj Google Chrome (albo Chromium, Microsoft Edge) albo wskaż przeglądarkę "
-                      "zmienną GD_BROWSER=<ścieżka do pliku programu>")]
-    lines = [f"OK: przeglądarka: {exe}."]
-    if browser.in_codex_sandbox():
-        lines.append("INFO: próbny start przeglądarki pominięty: w piaskownicy Codexa na macOS Chrome "
-                     "się wywraca. Po konfiguracji Codex uruchamia doctor poza piaskownicą i wtedy "
-                     "próba się odbywa.")
-        return lines
-    result = browser.smoke_test().splitlines()[0]
-    if result.startswith("BROWSER-TEST: OK"):
-        lines.append("OK: próbny start przeglądarki udał się.")
-    else:
-        if os.environ.get("CODEX_SANDBOX"):
-            step = ("uruchom to polecenie poza piaskownicą (konfiguracja reguł robi to bez pytania "
-                    "i jest opisana w procedurze setup)")
-        else:
-            step = ("sprawdź, czy przeglądarka uruchamia się ręcznie, albo wskaż inną zmienną "
-                    "GD_BROWSER=<ścieżka do pliku programu>")
-        lines.append(_todo(f"próbny start przeglądarki nie udał się ({result[:300]})", step))
-    return lines
+    state, detail = browser.renderer_state()
+    if state == "failed":
+        return [f"INFO: {browser.failure_message(detail)}"]
+    return [f"INFO: RENDERER: {state} — {detail}"]
 
 
 def library_line() -> str:
@@ -378,7 +357,7 @@ def sandbox_line() -> str:
                 "działać poza nią (reguły albo zgoda na uruchomienie poza piaskownicą).")
     if value:
         return f"INFO: CODEX_SANDBOX={value}."
-    return "INFO: CODEX_SANDBOX nie jest ustawione: polecenie działa poza piaskownicą Codexa albo poza Codexem."
+    return "INFO: CODEX_SANDBOX nie jest ustawione. Kontekst uruchomienia jest nieznany."
 
 
 def _need(what: str, step: str) -> str:
@@ -423,7 +402,7 @@ def rules_lines() -> List[str]:
     step = f"python3 {_q(plugin_script())} setup-rules"
     if not missing:
         lines = ["OK: reguły Codexa pozwalają na: " + ", ".join(ALLOWED_SUBCOMMANDS)
-                 + " (poza piaskownicą, bez pytania)."]
+                 + " (konfiguracja reguł; stan renderera zgłaszany osobno)."]
     elif has_block:
         what = (f"blok reguł graphic-designer jest nieaktualny: brakuje reguł dla {', '.join(missing)} "
                 f"albo wskazuje inną ścieżkę niż {launcher}")
