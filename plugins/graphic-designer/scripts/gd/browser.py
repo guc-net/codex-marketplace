@@ -68,11 +68,39 @@ NEXT_TEST = ("Następny krok: po zmianie konfiguracji ponów eksport albo urucho
              "`env --test-renderer`.")
 BLOCKED_HINT = ("wykryto CODEX_SANDBOX=seatbelt; uruchomienie renderera jest wstrzymane. "
                 "Następny krok: użyj zatwierdzonej ścieżki eksportu, jeśli jest dostępna.")
+MAC_SERVICES = ("com.apple.coreservices.launchservicesd", "com.apple.windowserver.active")
 
 
-def in_codex_sandbox() -> bool:
-    """Rozpoznaj zadeklarowany Seatbelt. Brak znacznika pozostawia kontekst nieznany."""
-    return os.environ.get("CODEX_SANDBOX") == "seatbelt" and not os.environ.get("GD_BROWSER_TRY")
+def _mac_blocked_services() -> List[str]:
+    """Sprawdź uprawnienia bieżącego procesu, bez połączenia z usługą ani startu Chrome."""
+    if sys.platform != "darwin":
+        return []
+    import ctypes
+
+    try:
+        sandbox = ctypes.CDLL("/usr/lib/libsandbox.1.dylib")
+        check = sandbox.sandbox_check
+        check.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        check.restype = ctypes.c_int
+        # Wewnętrzny interfejs systemu, używany też przez WebKit.
+        # SANDBOX_FILTER_GLOBAL_NAME = 2. Brak symbolu oznacza brak wyniku.
+        flags = 2 | ctypes.c_int.in_dll(sandbox, "SANDBOX_CHECK_NO_REPORT").value
+    except (AttributeError, OSError, ValueError):
+        return []
+    return [service for service in MAC_SERVICES
+            if check(os.getpid(), b"mach-lookup", flags, ctypes.c_char_p(service.encode("ascii"))) > 0]
+
+
+def _renderer_blocked() -> str:
+    """Zgłoszona piaskownica lub faktyczna odmowa dostępu do usług macOS."""
+    if os.environ.get("CODEX_SANDBOX") == "seatbelt" and not os.environ.get("GD_BROWSER_TRY"):
+        return BLOCKED_HINT
+    services = _mac_blocked_services()
+    if services:
+        return ("macOS blokuje dostęp do usług wymaganych do startu renderera ("
+                + ", ".join(services) + "). "
+                "Następny krok: użyj zatwierdzonej ścieżki eksportu, jeśli jest dostępna.")
+    return ""
 
 
 def _is_root() -> bool:
@@ -141,8 +169,8 @@ def renderer_state() -> tuple[str, str]:
         identity = _identity(exe)
     except (GdError, OSError) as e:
         return "unavailable", str(e)
-    if in_codex_sandbox():
-        return "unavailable", BLOCKED_HINT
+    if blocked := _renderer_blocked():
+        return "unavailable", blocked
     result = _read_state(identity)
     detail = result["detail"] if result["state"] == "failed" else f"przeglądarka {exe}"
     return result["state"], detail
@@ -193,8 +221,8 @@ def _record_failure(identity: dict, detail: str) -> GdError:
 def _exec(target: str, extra: List[str], w: int, h: int, capture_stdout: bool = False,
           retry: bool = False, timeout: int = TIMEOUT) -> str:
     identity = renderer_identity()
-    if in_codex_sandbox():
-        raise GdError(f"RENDERER: unavailable — {BLOCKED_HINT}")
+    if blocked := _renderer_blocked():
+        raise GdError(f"RENDERER: unavailable — {blocked}")
     if not retry:
         previous = _read_state(identity)
         if previous["state"] == "failed":
@@ -243,8 +271,8 @@ def _run(html: Path, extra: List[str], w: int, h: int, capture_stdout: bool = Fa
 def test_renderer(probe: Callable[[], None]) -> None:
     """Jawnie ponów próbę i zapisz wynik znanej kompozycji testowej."""
     identity = renderer_identity()
-    if in_codex_sandbox():
-        raise GdError(f"RENDERER: unavailable — {BLOCKED_HINT}")
+    if blocked := _renderer_blocked():
+        raise GdError(f"RENDERER: unavailable — {blocked}")
     try:
         probe()
         if identity != renderer_identity():
