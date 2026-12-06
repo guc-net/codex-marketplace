@@ -388,6 +388,16 @@ class RendererDiagnostics(EnvVars):
         self.assertIn("NO BROWSER", run("env")[1])
         self.launch.assert_not_called()
 
+    def test_macos_denial_without_sandbox_marker_prevents_launch(self):
+        job = self.job("Zablokowany renderer")
+        with mock.patch.object(browser, "_mac_blocked_services", return_value=[browser.MAC_SERVICES[0]]):
+            for command in (("doctor",), ("env", "--test-renderer"), ("render", "--job", job)):
+                code, out = run(*command)
+                self.assertEqual(code, 0 if command[0] == "doctor" else 1, out)
+                self.assertIn("RENDERER: unavailable", out)
+                self.assertIn("launchservicesd", out)
+        self.launch.assert_not_called()
+
     def test_crash_is_reused_across_jobs_until_explicit_retry(self):
         jobs = [self.job("Pierwsze zlecenie"), self.job("Drugie zlecenie")]
         self.launch.side_effect = None
@@ -415,6 +425,21 @@ class RendererDiagnostics(EnvVars):
         self.assertIn("RENDERER: ready", out)
         self.assertEqual(self.launch.call_count, 3)
         self.assertIn("RENDERER: ready", run("doctor")[1])
+
+    def test_check_does_not_retry_failed_export_if_diagnostics_cannot_be_saved(self):
+        job = self.job("Nieudany eksport")
+        (self.root / "ustawienia" / "renderer").write_text("brak katalogu", encoding="utf-8")
+        self.launch.side_effect = None
+        crash = 0xC0000005 if os.name == "nt" else -6
+        self.launch.return_value = subprocess.CompletedProcess([], crash, b"", b"")
+
+        code, out = run("render", "--job", job)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Zapis wyniku diagnostyki jest niedostępny", out)
+        code, out = run("check", "--job", job)
+        self.assertEqual(code, 3, out)
+        self.assertIn("brak pliku final/ig-square.png", out)
+        self.launch.assert_called_once()
 
     @staticmethod
     def successful_browser(args, **kwargs):

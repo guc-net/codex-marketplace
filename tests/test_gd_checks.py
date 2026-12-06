@@ -98,7 +98,7 @@ class Checks(BrowserCase):
         code, out = self.problems(job)
         self.assertEqual(code, 3, out)
         self.assertIn("size:", out)
-        self.assertIn("uruchom render", out)
+        self.assertIn("Kontrola wymaga ukończonego eksportu", out)
         self.assertNotIn("Traceback", out)
 
     def test_changed_layer_flagged(self):

@@ -92,20 +92,19 @@ def _check_format(job: Path, fid: str, fmt: dict, brand: Optional[Brand]) -> Lis
 
     final = job / "final" / f"{fid}.png"
     if not final.is_file():
-        res.append(Finding(fid, "size", False, f"brak pliku final/{fid}.png, uruchom render"))
-    else:
-        got = png.size(final)
-        res.append(Finding(fid, "size", got == (w, h),
-                           f"Plik final/{fid}.png ma {got[0]}×{got[1]} px, potrzeba {w}×{h} px"
-                           if got != (w, h) else f"Plik ma {w}×{h} px"))
+        return [Finding(fid, "size", False,
+                        f"brak pliku final/{fid}.png. Kontrola wymaga ukończonego eksportu")]
+    got = png.size(final)
+    res.append(Finding(fid, "size", got == (w, h),
+                       f"Plik final/{fid}.png ma {got[0]}×{got[1]} px, potrzeba {w}×{h} px"
+                       if got != (w, h) else f"Plik ma {w}×{h} px"))
 
-    if final.is_file():
-        newest = max([comp] + [p for p in (job / "layers").glob("*") if p.is_file() and p.suffix != ".json"],
-                     key=lambda p: p.stat().st_mtime)
-        if newest.stat().st_mtime > final.stat().st_mtime:
-            res.append(Finding(fid, "fresh", False,
-                               f"Plik final/{fid}.png jest starszy niż {newest.relative_to(job).as_posix()}; "
-                               "uruchom render jeszcze raz"))
+    newest = max([comp] + [p for p in (job / "layers").glob("*") if p.is_file() and p.suffix != ".json"],
+                 key=lambda p: p.stat().st_mtime)
+    if newest.stat().st_mtime > final.stat().st_mtime:
+        res.append(Finding(fid, "fresh", False,
+                           f"Plik final/{fid}.png jest starszy niż {newest.relative_to(job).as_posix()}; "
+                           "uruchom render jeszcze raz"))
 
     rep = render.report(comp, brand, fmt)
     els = rep.get("elements", [])

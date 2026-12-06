@@ -1,4 +1,4 @@
-# Projektant grafik
+# guc-net - studio grafik
 
 Plugin do Codexa: grafiki zgodne z marką (plakaty, posty, relacje, okładki wydarzeń, wydruki A4 i A3).
 Czyta bibliotekę marki (kolory, fonty, logo), składa grafikę warstwami w HTML, sprawdza ją skryptem
