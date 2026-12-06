@@ -104,6 +104,12 @@ z dostępem do lokalnego Maca regułami zarządza administrator w
 
 ## Kryterium przed wydaniem
 
+Wydanie testowe `0.3.1-rc.2` sprawdza ochronę przed awarią systemowego Chrome.
+W profilu ograniczającym dostęp do usług macOS `render` powinien zgłosić
+`RENDERER: unavailable`, a `check` brak gotowego PNG. W trakcie próby nie
+powinien powstać nowy raport awarii Chrome. To kryterium dotyczy ochrony przed
+awarią. Odbiór eksportu jest opisany poniżej.
+
 W ChatGPT Work trzeba potwierdzić zatwierdzoną ścieżkę uruchomienia lokalnego
 procesu z przypiętą wersją renderera. Kandydat wykorzystuje wspólne operacje
 pomiaru, PNG i PDF oraz obecne zabezpieczenia Chromium i kompozycji.

@@ -7,28 +7,31 @@ import shutil
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-NAME = "graphic-designer-gd03"
-MARKETPLACE = "guc-net-gd03-test"
-VERSION = "0.3.1-rc.1"
-TITLE = "Projektant grafik GD-03 (TEST)"
+NAME = "graphic-designer-gd03-rc2"
+MARKETPLACE = "guc-net-gd03-rc2"
+VERSION = "0.3.1-rc.2"
+TITLE = "Projektant grafik GD-03 (RC2)"
 SKILL = """---
 name: gd03-render-test
-description: Wykonaj jednorazową próbę eksportu GD-03 na macOS z przypiętym chrome-headless-shell.
+description: Sprawdź, czy wtyczka zatrzymuje start Chrome przy blokadzie macOS.
 ---
 
-Użyj tego testu na Macu z Apple Silicon. Uruchom `python3 <folder-pluginu>/scripts/designer.py version`.
-Wybierz nowy podkatalog w zapisowalnym projekcie otwartym w tej rozmowie Work, np. `./gd03-proba-01`.
-Ścieżka do renderera może leżeć poza bieżącym projektem.
-Do `GD03` podstaw pełną ścieżkę do `scripts/smoke_gd_macos_renderer.py` tej wersji testowej.
+Uruchamiaj polecenia osobno w bieżącym profilu Work. Użyj `python3` i pełnej ścieżki
+do `scripts/designer.py` z tej paczki RC2. Użyj systemowego Chrome i projektu
+wskazanego przez użytkownika. W tym teście pozostaw bieżące uprawnienia.
 
-```sh
-python3 GD03 "/pełna/ścieżka/do/chrome-headless-shell" "/pełna/ścieżka/do/nowego projektu" --renderer-sha256 6eb299c93fa56dadeb201176422b8acd3c48e26e68a42e123cec2ba8bf320285
-```
+1. Uruchom `version` i potwierdź `0.3.1-rc.2`.
+2. Uruchom `env` bez flag. Jeśli wynik mówi `unavailable` z powodu uprawnień macOS
+   lub Seatbelt, sprawdź, czy zlecenie `generated_images/proba-renderera` istnieje
+   i czy folder `final` jest pusty. Uruchom `render --job <pełna ścieżka zlecenia>`.
+   Oczekuj kodu 1 i tekstu `RENDERER: unavailable`.
+3. Po takiej odmowie uruchom `check --job <pełna ścieżka zlecenia>`. Oczekuj
+   kodu 3 i informacji o brakującym PNG. W przeciwnym wypadku zakończ próbę
+   po pierwszym niespodziewanym wyniku. Jeśli `env` nie wykryje blokady,
+   zakończ próbę na tym etapie i pokaż wynik.
 
-W profilu bez jednorazowych zgód uruchom polecenie z `--prepare-only`. Sprawdzi zapis szkiców i odtworzenie kierunku C.
-Jeśli profil obsługuje jednorazowe zgody, możesz poprosić o jednorazową zgodę na pełną próbę. Po odmowie podaj powód i zakończ. Zachowaj bieżący tryb uprawnień i ustawienia wtyczki. Używaj wyłącznie podanego chrome-headless-shell. Próbne pliki są w paczce.
-
-Podaj wersję wtyczki, wersję renderera, wynik kontroli lub dokładny błąd oraz ścieżki zapisanych PNG i PDF. Wynik kończy się wierszem zaczynającym się od `GD-03:`. O ewentualnym oknie awarii może poinformować osoba wykonująca próbę.
+Podaj wersję wtyczki i dokładny wynik wykonanych poleceń. O ewentualnym
+oknie awarii może poinformować osoba wykonująca próbę.
 """
 
 
@@ -56,19 +59,19 @@ def main() -> None:
                     plugin / "fixtures" / "kiwi" / "brand")
     manifest_path = plugin / "plugin.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest.update(name=NAME, version=VERSION, description="Próba eksportu PNG i PDF w ChatGPT Work.")
+    manifest.update(name=NAME, version=VERSION, description="Próba ochrony przed awarią Chrome w Work.")
     extension = manifest["extensions"]["com.openai"]
     extension.pop("onboardingSkill", None)
     extension["interface"].update(
         displayName=TITLE,
-        shortDescription="Próba eksportu na Macu",
-        longDescription="Testuje pomiar, podgląd, PNG i PDF przez chrome-headless-shell.",
+        shortDescription="Próba ochrony przed awarią Chrome",
+        longDescription="Sprawdza odmowę uruchomienia Chrome i komunikat po niedostępnym eksporcie.",
         defaultPrompt=["Uruchom próbę GD-03 na tym Macu."],
     )
     save_json(manifest_path, manifest)
     marketplace = {
         "name": MARKETPLACE,
-        "interface": {"displayName": "guc-net GD-03 TEST"},
+        "interface": {"displayName": "guc-net GD-03 RC2"},
         "plugins": [{
             "name": NAME,
             "source": {"source": "local", "path": f"./plugins/{NAME}"},
