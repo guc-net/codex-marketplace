@@ -388,6 +388,16 @@ class RendererDiagnostics(EnvVars):
         self.assertIn("NO BROWSER", run("env")[1])
         self.launch.assert_not_called()
 
+    def test_macos_denial_without_sandbox_marker_prevents_launch(self):
+        job = self.job("Zablokowany renderer")
+        with mock.patch.object(browser, "_mac_blocked_services", return_value=[browser.MAC_SERVICES[0]]):
+            for command in (("doctor",), ("env", "--test-renderer"), ("render", "--job", job)):
+                code, out = run(*command)
+                self.assertEqual(code, 0 if command[0] == "doctor" else 1, out)
+                self.assertIn("RENDERER: unavailable", out)
+                self.assertIn("launchservicesd", out)
+        self.launch.assert_not_called()
+
     def test_crash_is_reused_across_jobs_until_explicit_retry(self):
         jobs = [self.job("Pierwsze zlecenie"), self.job("Drugie zlecenie")]
         self.launch.side_effect = None

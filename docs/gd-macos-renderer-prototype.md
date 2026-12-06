@@ -81,6 +81,27 @@ używany w tej próbie.
 kompozycji. Próba regresji odtwarza awarię i niedostępny zapis diagnostyki,
 a następnie potwierdza, że `check` nie ponawia startu silnika.
 
+## Przyczyna zgłoszona przez macOS
+
+Logi `launchd` z obu uruchomień Chrome 158.0.8127.108 zgłaszają odmowę
+`mach-lookup` dla `com.apple.coreservices.launchservicesd` i
+`com.apple.windowserver.active` z kodem 159 (`Sandbox restriction`).
+Oba raporty procesu mają stos `_RegisterApplication → TransformProcessType
+→ ChromeMain` i sygnał `SIGABRT`. To odpowiada [zgłoszeniu Codexa #30043](https://github.com/openai/codex/issues/30043).
+
+Wtyczka sprawdza dostęp bieżącego procesu do tych dwóch usług przed próbą
+uruchomienia renderera. Odmowa daje stan `unavailable` również gdy brakuje
+`CODEX_SANDBOX`. Próba korzysta z wewnętrznego interfejsu macOS używanego
+także przez WebKit. Gdy system nie udostępnia symboli, pozostaje sprawdzenie
+znacznika. Odmowa jest wskazówką, że proces nie może wystartować. Stan
+`ready` nadal wymaga prawdziwego pomiaru i zapisu PNG.
+
+Zatwierdzona ścieżka eksportu zależy od profilu uruchamiania poleceń w aplikacji.
+Lokalny `execpolicy check` pokazuje wynik dopasowania reguły, a rzeczywistą
+możliwość eksportu potwierdza dopiero próba z poziomu Work. Przy Work Cloud
+z dostępem do lokalnego Maca regułami zarządza administrator w
+[Agent Security](https://learn.chatgpt.com/docs/enterprise/agent-security).
+
 ## Kryterium przed wydaniem
 
 W ChatGPT Work trzeba potwierdzić zatwierdzoną ścieżkę uruchomienia lokalnego
